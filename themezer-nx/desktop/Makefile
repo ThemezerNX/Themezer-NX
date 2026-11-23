@@ -13,7 +13,7 @@ OBJECTS := $(patsubst ../source/%,$(BUILD)/%,$(SOURCES:.cpp=.o)) $(patsubst ../s
 
 SDL_CFLAGS := -I/opt/homebrew/include -I/opt/homebrew/include/SDL2
 SDL_LIBS := -L/opt/homebrew/lib -lSDL2 -lSDL2_image -lSDL2_ttf
-APP_VERSION ?= 4.0.0-desktop
+APP_VERSION ?= 4.0.0-dev+desktop
 FLAGS := -g -O1 $(SANITIZE) -MMD -MP -Iinclude -I../source $(SDL_CFLAGS) -DAPP_VERSION=\"$(APP_VERSION)\" -DTZ_DESKTOP -include hooks.h
 
 $(TARGET): $(OBJECTS)

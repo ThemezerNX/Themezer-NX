@@ -54,7 +54,7 @@ int main()
     assert(newer("nxt-3.0.2", "2.8.3"));
     assert(newer("v4.8.3", "2.9"));
     // the desktop build's version, and nothing to compare
-    assert(!newer("3.3.1", "4.0.0-desktop"));
+    assert(!newer("3.3.1", "4.0.0-dev+desktop"));
     assert(!newer("latest", "4.0.0"));
     assert(!newer("4.0.0", ""));
 
