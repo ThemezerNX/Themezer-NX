@@ -33,11 +33,6 @@ Accent accentOf(const library::Entry& entry)
     return entry.kind == Kind::Splash ? accent::kSplashes : accent::kThemes;
 }
 
-// The Quick ID themezer.net shows for an item, from its ID: T for themes, S for splashes.
-std::string quickIdOf(const library::Entry& entry)
-{
-    return (entry.kind == Kind::Splash ? "S" : "T") + entry.themezerId;
-}
 } // namespace
 
 LocalDetailsScene::LocalDetailsScene(std::string path) : path_(std::move(path))
@@ -92,8 +87,8 @@ void LocalDetailsScene::openOptions()
     const library::Entry current = *found;
     const int slot = current.kind == Kind::Splash ? installs::kSplashSlot : current.target;
     std::vector<ui::Action> actions;
-    if (auto update = updateAction(current.kind == Kind::Splash ? themezer::Kind::Splashes : themezer::Kind::Themes,
-                                   current.themezerId))
+    const auto kind = current.kind == Kind::Splash ? themezer::Kind::Splashes : themezer::Kind::Themes;
+    if (auto update = updateAction(kind, current.themezerId))
         actions.push_back(std::move(*update));
     if (current.kind == Kind::Theme && local::inPack(current))
         actions.push_back({Icon::Pack, "Open pack", "", true, false, [current] { openPackOf(current); }});
@@ -101,7 +96,7 @@ void LocalDetailsScene::openOptions()
         actions.push_back({Icon::Trash, "Uninstall", "", true, true, [slot] { uninstallPart(slot); }});
     if (!current.themezerId.empty())
         actions.push_back({Icon::Globe, "Show on Themezer", "", true, false,
-                           [quickId = quickIdOf(current)] { showOnThemezer(quickId); }});
+                           [id = current.themezerId, kind] { showOnThemezer(id, kind); }});
     // the page goes by itself when the file has
     actions.push_back({Icon::Trash, "Delete", "", true, true, [current] { deleteLocal(current); }});
     App::get().scenes().emplace<ui::ActionSheet>(current.name, std::move(actions), accentOf(current).solid);
@@ -222,8 +217,8 @@ void LocalDetailsScene::draw()
         if (!entry.layout.empty())
             y = drawFact(Icon::LayoutGrid, "Layout: " + entry.layout, kColumnX, y, kColumnW, accent);
         y = drawFact(Icon::SdCard, megabytes(entry.size), kColumnX, y, kColumnW, accent);
-        if (!entry.themezerId.empty())
-            y = drawFact(Icon::Hash, "Quick ID " + quickIdOf(entry), kColumnX, y, kColumnW, accent);
+        if (!entry.themezerId.empty() && (!entry.v3Name || entry.themezerId.starts_with("R")))
+            y = drawFact(Icon::Hash, "ID " + entry.themezerId, kColumnX, y, kColumnW, accent);
     }
     {
         const Layer layer(0, 0, shown);

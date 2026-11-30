@@ -125,7 +125,7 @@ void HomeScene::tick(float dt)
 void HomeScene::update(ui::Input& input, float dt)
 {
     hints_ = page().hints();
-    hints_.push_back({ui::key::kZR, "Quick ID"});
+    hints_.push_back({ui::key::kZR, "ID"});
     hints_.push_back({ui::key::kPlus, "Menu"});
     updateHints(hintBar_, input, hints_);
 
@@ -157,7 +157,7 @@ void HomeScene::update(ui::Input& input, float dt)
     if (input.pressed(ui::key::kZR))
     {
         sfx::play(sfx::Sound::Confirm);
-        openQuickId();
+        openId();
         return;
     }
     page().update(input, dt);

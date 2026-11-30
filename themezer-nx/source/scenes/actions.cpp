@@ -267,8 +267,15 @@ bool installedCopy(const Item& item)
     if (item.kind == themezer::Kind::Packs)
         return std::any_of(item.themes.begin(), item.themes.end(), installedCopy);
     const int slot = installs::slotOf(item);
+    if (slot < 0)
+        return false;
     const installed::Part& part = installed::part(slot);
-    return slot >= 0 && part.custom && itemupdates::same(part.themezerId, item);
+    if (!part.custom)
+        return false;
+    names::Parts source;
+    if (names::parseFile(part.source.substr(part.source.find_last_of('/') + 1), source) && !source.id.empty())
+        return itemupdates::same(source.id, item);
+    return itemupdates::same(part.themezerId, item);
 }
 
 // Puts the plans' files on the SD card one by one: each downloaded to the temporary folder, then swapped in, so a failed
@@ -691,11 +698,11 @@ void deleteLocalPack(const std::string& dir)
              true}});
 }
 
-void showOnThemezer(const std::string& quickId)
+void showOnThemezer(const std::string& id, std::optional<themezer::Kind> localKind)
 {
     scenes().push(ui::ProgressOverlay::start<std::expected<Item, themezer::Error>>(
         {"Looking it up", true, color::kPrimary},
-        [quickId](ui::TaskProgress&, const CancelToken& token) { return themezer::lookupQuickId(quickId, token); },
+        [id, localKind](ui::TaskProgress&, const CancelToken& token) { return themezer::lookupId(id, token, localKind); },
         [](std::expected<Item, themezer::Error> result) {
             if (result)
                 openFound(*result);
@@ -913,15 +920,15 @@ void openSettings()
     scenes().emplace<ui::ActionSheet>("Settings", std::move(actions), color::kPrimary);
 }
 
-void openQuickId()
+void openId()
 {
-    const auto typed = askText("Quick ID (find it on themezer.net)", "", 64);
+    const auto typed = askText("ID (find it on themezer.net)", "", 64);
     if (!typed || typed->empty())
         return;
-    const std::string quickId = *typed;
+    const std::string id = *typed;
     scenes().push(ui::ProgressOverlay::start<std::expected<Item, themezer::Error>>(
-        {"Looking up " + quickId, true, color::kPrimary},
-        [quickId](ui::TaskProgress&, const CancelToken& token) { return themezer::lookupQuickId(quickId, token); },
+        {"Looking up " + id, true, color::kPrimary},
+        [id](ui::TaskProgress&, const CancelToken& token) { return themezer::lookupId(id, token); },
         [](std::expected<Item, themezer::Error> result) {
             if (result)
                 openFound(*result);

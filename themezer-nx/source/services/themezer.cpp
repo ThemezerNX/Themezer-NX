@@ -39,7 +39,7 @@ constexpr const char* kSortLabels[][2] = {
     "screenshotThumbHash screenshotPreview{hdUrl thumbUrl} downloadUrl"
 #define SPLASH_FIELDS                                                                                                 \
     "hexId creator{username} name description createdAt updatedAt downloadCount saveCount previewThumbHash "          \
-    "preview{hdUrl thumbUrl} downloadUrl quickId"
+    "preview{hdUrl thumbUrl} downloadUrl"
 #define PACK_FIELDS                                                                                                   \
     "hexId creator{username} name description updatedAt downloadCount saveCount collageThumbHash "                   \
     "collagePreview{hdUrl thumbUrl} themes{" THEME_FIELDS "}"
@@ -55,22 +55,23 @@ constexpr const char* kThemesQuery =
 constexpr const char* kSplashesQuery =
     "query Splashes($paginationArgs:PaginationInput,$sort:ItemSort,$order:SortOrder,$query:String){switch{splashes(" PAGE_ARGS
     "){nodes{" SPLASH_FIELDS "}" PAGE_INFO "}}}";
+
 constexpr const char* kLookupQuery =
-    "query LookupByQuickId($quickId:String!){switch{lookupByQuickId(quickId:$quickId){__typename "
-    "... on SwitchPack{" PACK_FIELDS "} "
+    "query LookupById($id:String!){switch{lookupById(id:$id){"
+    "__typename ... on SwitchPack{" PACK_FIELDS "} "
     "... on SwitchTheme{" THEME_FIELDS " pack{hexId name creator{username}}} "
     "... on SwitchSplash{" SPLASH_FIELDS "} "
-    "... on SwitchRemoteInstallTheme{author createdAt downloadUrl name quickId target} "
-    "... on SwitchRemoteInstallSplash{author createdAt downloadUrl name quickId}}}}";
+    "... on SwitchRemoteInstallTheme{author createdAt downloadUrl name id target} "
+    "... on SwitchRemoteInstallSplash{author createdAt downloadUrl name id}}}}";
 
 // Of an item asked about, when it has a newer version: what an update needs to download it and name it. Each item is
 // asked in a field of its own (outdated::fields), which spreads this.
 constexpr const char* kCheckUpdatesFragment =
     "fragment F on SwitchUpdatedItem{__typename "
-    "... on SwitchTheme{quickId hexId name creator{username} target updatedAt downloadUrl} "
-    "... on SwitchSplash{quickId hexId name creator{username} updatedAt downloadUrl} "
-    "... on SwitchPack{quickId hexId name creator{username} updatedAt downloadUrl "
-    "themes{quickId hexId name creator{username} target updatedAt downloadUrl}}}";
+    "... on SwitchTheme{hexId name creator{username} target updatedAt downloadUrl} "
+    "... on SwitchSplash{hexId name creator{username} updatedAt downloadUrl} "
+    "... on SwitchPack{hexId name creator{username} updatedAt downloadUrl "
+    "themes{hexId name creator{username} target updatedAt downloadUrl}}}";
 
 struct JsonDeleter
 {
@@ -121,7 +122,6 @@ Item parseTheme(const cJSON* node)
     common(item, node);
     item.target = targetFromApi(string(node, "target").c_str());
     item.preview = preview(node, "screenshotPreview", "screenshotThumbHash");
-    item.quickId = "T" + item.id;
     if (const cJSON* pack = get(node, "pack"); cJSON_IsObject(pack))
     {
         item.packId = string(pack, "hexId");
@@ -136,7 +136,6 @@ Item parseSplash(const cJSON* node)
     Item item;
     item.kind = Kind::Splashes;
     common(item, node);
-    item.quickId = string(node, "quickId");
     item.preview = preview(node, "preview", "previewThumbHash");
     return item;
 }
@@ -146,7 +145,6 @@ Item parsePack(const cJSON* node)
     Item item;
     item.kind = Kind::Packs;
     common(item, node);
-    item.quickId = "P" + item.id;
     item.preview = preview(node, "collagePreview", "collageThumbHash");
     const cJSON* theme = nullptr;
     cJSON_ArrayForEach(theme, get(node, "themes"))
@@ -170,8 +168,7 @@ Item parseRemote(const cJSON* node, bool splash)
     item.createdAt = string(node, "createdAt");
     item.updatedAt = item.createdAt;
     item.downloadUrl = string(node, "downloadUrl");
-    item.quickId = string(node, "quickId");
-    item.id = item.quickId;
+    item.id = string(node, "id");
     if (!splash)
         item.target = targetFromApi(string(node, "target").c_str());
     return item;
@@ -365,31 +362,34 @@ std::expected<Page, Error> fetchPage(const Query& query, const CancelToken& toke
     return page;
 }
 
-std::expected<Item, Error> lookupQuickId(const std::string& quickId, const CancelToken& token)
+std::expected<Item, Error> lookupId(const std::string& id, const CancelToken& token, std::optional<Kind> localKind)
 {
-    auto root = request(kLookupQuery, "{\"quickId\":" + escapeJson(quickId) + "}", token);
-    // the API answers a Quick ID it can't read with an error of its own
+    const std::string requested = localKind ? outdated::requestId(idLetter(*localKind), id) : id;
+    auto root = request(kLookupQuery, "{\"id\":" + escapeJson(requested) + "}", token);
+    // the API answers an ID it can't read with an error of its own
     if (!root && root.error().kind == themezer::ErrorKind::Api)
-        return std::unexpected(Error{"Nothing has the Quick ID " + quickId + ". Check it on themezer.net.",
+        return std::unexpected(Error{"Nothing has the ID " + id + ". Check it on themezer.net.",
                                      root.error().message + " " + root.error().detail, ErrorKind::NotFound});
     if (!root)
         return std::unexpected(root.error());
-    const cJSON* found = get(get(get(root->get(), "data"), "switch"), "lookupByQuickId");
+    const cJSON* found = get(get(get(root->get(), "data"), "switch"), "lookupById");
     if (!cJSON_IsObject(found))
         return std::unexpected(
-            Error{"Nothing has the Quick ID " + quickId + ". Check it on themezer.net.", {}, ErrorKind::NotFound});
+            Error{"Nothing has the ID " + id + ". Check it on themezer.net.", {}, ErrorKind::NotFound});
     if (auto item = parseNode(found))
         return *item;
     const std::string type = string(found, "__typename");
     if (type == "SwitchRemoteInstallTheme" || type == "SwitchRemoteInstallSplash")
         return parseRemote(found, type == "SwitchRemoteInstallSplash");
     return std::unexpected(
-        Error{"This Quick ID is for something the Switch app can't install.", type, ErrorKind::Unsupported});
+        Error{"This ID is for something the Switch app can't install.", type, ErrorKind::Unsupported});
 }
 
 std::expected<std::vector<Newer>, Error> checkUpdates(const std::vector<outdated::Query>& queries,
                                                       const CancelToken& token)
 {
+    if (token.cancelled())
+        return std::unexpected(Error{{}, {}, ErrorKind::Cancelled});
     std::vector<Newer> newer;
     const std::vector<std::string> requests = outdated::fields(queries);
     for (size_t n = 0; n < requests.size(); ++n)
@@ -411,7 +411,10 @@ std::expected<std::vector<Newer>, Error> checkUpdates(const std::vector<outdated
             cJSON_ArrayForEach(node, list)
             {
                 if (auto item = parseNode(node))
-                    newer.push_back({queries[at].quickId, std::move(*item)});
+                {
+                    if (queries[at].key.front() == idLetter(item->kind))
+                        newer.push_back({queries[at].key, std::move(*item)});
+                }
             }
         }
     }

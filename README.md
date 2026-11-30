@@ -1,6 +1,6 @@
 # Themezer-NX
 
-A theme manager for the Nintendo Switch by [Themezer](https://themezer.net). Browse themes, splashes and packs from Themezer, or manage the ones on your SD card, then install them with NXThemesInstaller. Search, sort and filter, or use an item's Quick ID.
+A theme manager for the Nintendo Switch by [Themezer](https://themezer.net). Browse themes, splashes and packs from Themezer, or manage the ones on your SD card, then install them with NXThemesInstaller. Search, sort and filter, or use an item's ID.
 
 ![Build Themezer-NX](https://github.com/ThemezerNX/Themezer-NX/actions/workflows/build.yml/badge.svg)
 ![dlCount](https://img.shields.io/github/downloads/ThemezerNX/Themezer-NX/total?color=blue)
@@ -53,7 +53,7 @@ Apart from the checks below, Themezer-NX sends nothing on its own. It talks to T
 The checks are:
 
 - Each time it starts, it asks GitHub for the latest releases of Themezer-NX and NXThemesInstaller. You can turn this off under Settings in the '+' menu.
-- Each time it starts, it sends Themezer the Quick ID and version of each theme, splash and pack on your SD card, to see which have updates, so Themezer learns which items you have. You can turn this off under Settings in the '+' menu.
+- Each time it starts, it sends Themezer the ID and version of each theme, splash and pack on your SD card, to see which have updates, so Themezer learns which items you have. You can turn this off under Settings in the '+' menu.
 - If the SD card has downloads from Themezer-NX v3, it sends Themezer their old IDs at start, until Themezer has answered once, to give them their current names. This is a one-time migration.
 
 Some error dialogs may have an option **Share error** on Y. Only if you press it does the app send the app's version, the firmware and Atmosphère versions, how the app was launched, its memory use, the error, and the recent log lines, which may include file paths, to Themezer. The report contains no ID of you or your console, and Themezer only keeps it temporarily to investigate the error. Development builds (versions with `-dev`) never send error reports. The code is in `themezer-nx/source/services/reporter.cpp`. Additionally, a crash log may be kept in `/Themes/ThemezerNX/last-session.txt`.

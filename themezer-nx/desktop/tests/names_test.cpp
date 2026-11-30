@@ -70,6 +70,7 @@ int main()
     assert(tz::names::parseFolder("Pixel Forest (Themezer-1E93C) (2)", pack));
     is(pack, "Pixel Forest", "", -1, "1E93C");
     is(file("Forest by soulsart (Home Menu) (Themezer-1E93D).nxtheme"), "Forest", "soulsart", 0, "1E93D");
+    is(file("Splash by author (Themezer-19CE2).bmp"), "Splash", "author", -1, "19CE2");
     assert(!tz::names::parseFolder("My themes (old)", pack));
     assert(!tz::names::parseFolder("My themes (cafe)", pack));
     assert(!tz::names::parseFolder("Not hex by Someone (zzz)", pack));

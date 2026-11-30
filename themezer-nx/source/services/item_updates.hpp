@@ -23,8 +23,7 @@ void cancel();
 
 // The newer items, packs first. Their themes, for a pack, are all those Themezer lists.
 const std::vector<themezer::Item>& found();
-// The newer item an ID on the SD card is, or nullptr: by its ID, or an old one Themezer-NX 3 named it with, the case
-// not mattering.
+// The newer item an ID on the SD card names, or nullptr. IDs are case-insensitive and may be pre-catalog.
 const themezer::Item* find(themezer::Kind kind, const std::string& id);
 // Whether an ID on the SD card is this item's, its ID or an old one.
 bool same(const std::string& id, const themezer::Item& item);

@@ -1,4 +1,4 @@
-// What the screens do with items and the app: open, install, download, the SD card, the menu, settings, Quick ID.
+// What the screens do with items and the app: open, install, download, the SD card, the menu, settings, ID.
 
 #pragma once
 
@@ -15,7 +15,7 @@ namespace tz::scenes
 
 // Its page: a pack's themes, or a theme's or splash's details.
 void openItem(const themezer::Item& item);
-// The same, found by its Quick ID: it's on Themezer, in its section, wherever it was looked up from.
+// The same, found by its ID: it's on Themezer, in its section, wherever it was looked up from.
 void openFound(const themezer::Item& item);
 
 // Downloads it (unless it's on the SD card already) and queues it for NXThemes Installer; kept in /Themes/ThemezerNX
@@ -44,9 +44,9 @@ void unqueueAndSay(const std::vector<int>& slots);
 void uninstallPart(int slot);
 // A Themezer item for a file on the SD card, for queueing it.
 themezer::Item localItem(const library::Entry& entry);
-void showOnThemezer(const std::string& quickId);
+void showOnThemezer(const std::string& id, std::optional<themezer::Kind> localKind = std::nullopt);
 
-// The menu, the same on every screen: queue, updates, settings, About, Exit. Quick ID is the home screen's ZR.
+// The menu, the same on every screen: queue, updates, settings, About, Exit. ID is the home screen's ZR.
 void openMenu();
 void openQueue();
 // What's newer, Themezer-NX, NXThemes Installer and the items on the SD card, each to be updated.
@@ -59,7 +59,7 @@ std::optional<ui::Action> updateAction(themezer::Kind kind, const std::string& i
 void checkForUpdates();
 void openSettings();
 void openAbout();
-void openQuickId();
+void openId();
 
 // For the hints: whether installing can be done at all.
 bool canInstall();

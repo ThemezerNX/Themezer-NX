@@ -24,6 +24,8 @@ constexpr size_t kBatch = 100;
 
 // An ID in capitals, as Themezer gives it: "1e93d" is "1E93D".
 std::string canonical(std::string_view id);
+// The Switch kind hint allows pre-catalog hex IDs to resolve. Temporary R install codes pass through.
+std::string requestId(char letter, std::string_view id);
 
 // The milliseconds in a theme's Id, "Themezer:<ID>:<ms>": what's after the last colon. Nothing when the Id isn't that.
 std::optional<int64_t> millisOfId(std::string_view id);
@@ -45,7 +47,7 @@ struct File
 
 struct Query
 {
-    std::string quickId; // "T1E93D"
+    std::string key;     // Kind and ID, e.g. "T1E93D"
     std::string version; // ms, as digits
 };
 
@@ -53,9 +55,10 @@ struct Query
 // "R12AB" is a code, not an ID), versions of 0 or less too. An item on the SD card more than once is as new as its
 // newest copy.
 std::vector<Query> queries(const std::vector<File>& files);
-// The fields of the requests that ask about them, at most kBatch in each: "a0:checkUpdates(items:[…]){...F} a1:…", the
+
+// The fields of the requests that ask about them, at most kBatch in each: "a0:checkUpdatesById(items:[…]){...F} a1:…", the
 // answer about queries[n * kBatch + i] in field a<i> of request n. A field of its own, as Themezer answers an ID from
-// before its IDs changed (Themezer-NX 3's) under the item's current one: the field says which file it was asked for.
+// before its IDs changed under the item's current one: the field says which file it was asked for.
 std::vector<std::string> fields(const std::vector<Query>& queries);
 
 // A pack on Themezer against the one on the SD card, by their themes' IDs (not the case, not repeats).

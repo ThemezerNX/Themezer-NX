@@ -3,6 +3,8 @@
 
 #include "domain/outdated.hpp"
 
+#include "domain/names.hpp"
+
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -100,22 +102,22 @@ void asked()
 
     const auto made = queries({{'T', "1e93d", 1700000000000}, {'S', "1EB6B", 1700000000001}});
     assert(made.size() == 2);
-    assert(made[0].quickId == "T1E93D" && made[0].version == "1700000000000");
-    assert(made[1].quickId == "S1EB6B" && made[1].version == "1700000000001");
+    assert(made[0].key == "T1E93D" && made[0].version == "1700000000000");
+    assert(made[1].key == "S1EB6B" && made[1].version == "1700000000001");
 
     // not IDs: a remote splash's code, text, nothing; a version that isn't one; a letter that isn't Themezer's
     assert(queries({{'S', "R12AB", 5}, {'T', "xyz", 5}, {'T', "", 5}, {'T', "1A", 0}, {'T', "1A", -4}, {'R', "1A", 5}})
                .empty());
 
     const auto copies = queries({{'T', "1A", 100}, {'T', "1a", 300}, {'T', "1A", 200}});
-    assert(copies.size() == 1 && copies[0].quickId == "T1A" && copies[0].version == "300");
+    assert(copies.size() == 1 && copies[0].key == "T1A" && copies[0].version == "300");
 
     const auto both = queries({{'T', "1E93D", 1}, {'S', "1E93D", 2}, {'P', "1E93D", 3}});
-    assert(both.size() == 3 && both[0].quickId == "T1E93D" && both[1].quickId == "S1E93D" &&
-           both[2].quickId == "P1E93D");
+    assert(both.size() == 3 && both[0].key == "T1E93D" && both[1].key == "S1E93D" &&
+           both[2].key == "P1E93D");
 
     const auto order = queries({{'P', "FF", 1}, {'T', "10", 1}, {'P', "FF", 2}, {'S', "A", 1}});
-    assert(order.size() == 3 && order[0].quickId == "PFF" && order[1].quickId == "T10" && order[2].quickId == "SA");
+    assert(order.size() == 3 && order[0].key == "PFF" && order[1].key == "T10" && order[2].key == "SA");
     assert(order[0].version == "2");
 
     assert(queries({}).empty());
@@ -138,7 +140,7 @@ bool balanced(const std::string& json)
 size_t itemsIn(const std::string& text)
 {
     size_t count = 0;
-    for (size_t at = text.find("quickId:"); at != std::string::npos; at = text.find("quickId:", at + 1))
+    for (size_t at = text.find("{id:"); at != std::string::npos; at = text.find("{id:", at + 1))
         ++count;
     return count;
 }
@@ -177,14 +179,50 @@ void batches()
 
     // the text, exactly: a field each, named by its place; the second request starts where the first stopped, at a0
     const std::string two = fields({{"T1E93D", "1730000000000"}, {"S1EB6B", "1730000000001"}})[0];
-    const std::string want = "a0:checkUpdates(items:[{quickId:\"T1E93D\",version:\"1730000000000\"}]){...F} "
-                             "a1:checkUpdates(items:[{quickId:\"S1EB6B\",version:\"1730000000001\"}]){...F}";
+    const std::string want = "a0:checkUpdatesById(items:[{id:\"T1E93D\",version:\"1730000000000\"}]){...F} "
+                             "a1:checkUpdatesById(items:[{id:\"S1EB6B\",version:\"1730000000001\"}]){...F}";
     if (two != want)
         std::printf("got %s\n", two.c_str());
     assert(two == want);
     const auto next = fields(many(kBatch + 1));
-    assert(next[1] == "a0:checkUpdates(items:[{quickId:\"T" + std::to_string(kBatch + 1) +
+    assert(next[1] == "a0:checkUpdatesById(items:[{id:\"T" + std::to_string(kBatch + 1) +
                           "\",version:\"1700000000000\"}]){...F}");
+}
+
+void localIds()
+{
+    // Pre-catalog website names may still carry their original prefix or have had it stripped on disk.
+    const struct
+    {
+        const char* name;
+        char kind;
+        bool v3;
+        const char* requested;
+    } cases[] = {
+        {"Forest by soulsart (Home Menu) (Themezer-T25AD).nxtheme", 'T', false, "T25AD"},
+        {"Forest by soulsart (Home Menu) (Themezer-25AD).nxtheme", 'T', false, "T25AD"},
+        {"Forest by soulsart (Themezer-S25AD).bmp", 'S', false, "S25AD"},
+        {"Forest by soulsart (Themezer-25AD).bmp", 'S', false, "S25AD"},
+        {"Forest by soulsart (Themezer-P25AD)", 'P', false, "P25AD"},
+        {"Forest by soulsart (Themezer-25AD)", 'P', false, "P25AD"},
+        {"Forest by soulsart (Home Menu) (Themezer-196D9).nxtheme", 'T', false, "T196D9"},
+        {"Forest by soulsart (Home Menu-25AD).nxtheme", 'T', true, "T25AD"},
+        {"Forest by soulsart (splash-25AD).bmp", 'S', true, "S25AD"},
+        {"Forest by soulsart (25AD)", 'P', true, "P25AD"},
+    };
+    for (const auto& one : cases)
+    {
+        tz::names::Parts found;
+        assert(one.kind == 'P' ? tz::names::parseFolder(one.name, found) : tz::names::parseFile(one.name, found));
+        assert(found.v3Name == one.v3);
+        assert(requestId(one.kind, found.id) == one.requested);
+        const auto updates = queries({{one.kind, found.id, 1}});
+        assert(updates.size() == 1 && updates.front().key == one.requested);
+        assert(fields(updates).front().find(std::string("id:\"") + one.requested + "\"") != std::string::npos);
+    }
+
+    assert(requestId('S', "R25AD") == "R25AD");
+    assert(queries({{'S', "R25AD", 1}}).empty());
 }
 
 void packs()
@@ -309,6 +347,7 @@ int main()
     versions();
     asked();
     batches();
+    localIds();
     packs();
     moves();
     swaps();

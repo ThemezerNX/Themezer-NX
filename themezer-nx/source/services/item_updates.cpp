@@ -23,16 +23,14 @@ namespace
 // main thread
 std::vector<themezer::Item> items;
 std::unordered_map<std::string, size_t> indexes;
-// The current key of each key on the SD card that Themezer answered under another: an ID from before Themezer's IDs
-// changed, which Themezer-NX 3 named its files and folders with ("P25AD" for "P196D9").
-std::unordered_map<std::string, std::string> renamed;
+// Current keys by original on-disk key, for pre-catalog website downloads and Themezer-NX 3 names.
+std::unordered_map<std::string, std::string> resolvedKeys;
 bool running = false;
 CancelToken current;
 
 std::string keyOf(themezer::Kind kind, const std::string& id)
 {
-    const char letter = kind == themezer::Kind::Packs ? 'P' : kind == themezer::Kind::Splashes ? 'S' : 'T';
-    return std::string(1, letter) + outdated::canonical(id);
+    return themezer::idLetter(kind) + outdated::canonical(id);
 }
 
 std::string keyOf(const themezer::Item& item)
@@ -48,8 +46,8 @@ themezer::Kind kindOf(library::Kind kind)
 std::string currentKey(themezer::Kind kind, const std::string& id)
 {
     std::string key = keyOf(kind, id);
-    const auto at = renamed.find(key);
-    return at == renamed.end() ? key : at->second;
+    const auto at = resolvedKeys.find(key);
+    return at == resolvedKeys.end() ? key : at->second;
 }
 
 void reindex()
@@ -107,13 +105,14 @@ std::vector<outdated::File> sweep(const std::vector<Folder>& packs, const std::v
     return out;
 }
 
-// The pack's folder on the SD card, by its ID or an old one, the case not mattering
+// The SD card folder that reported an older version of this pack.
 const local::Pack* folderOf(const themezer::Item& item)
 {
     const std::string want = keyOf(item);
     for (const local::Pack& pack : local::Library::get().packs())
     {
-        if (!pack.themezerId.empty() && currentKey(themezer::Kind::Packs, pack.themezerId) == want)
+        const auto at = resolvedKeys.find(keyOf(themezer::Kind::Packs, pack.themezerId));
+        if (at != resolvedKeys.end() && at->second == want)
             return &pack;
     }
     return nullptr;
@@ -200,36 +199,33 @@ void check(std::function<void(const std::expected<size_t, themezer::Error>&)> do
 
     jobs::run(jobs::Lane::Images, [packs, files, token = current, done] {
         const auto asked = outdated::queries(sweep(*packs, *files, token));
-        std::expected<std::vector<themezer::Newer>, themezer::Error> result;
-        if (token.cancelled())
-            result = std::unexpected(themezer::Error{{}, {}, themezer::ErrorKind::Cancelled});
-        else if (!asked.empty())
-            result = themezer::checkUpdates(asked, token);
-        // A pack answered under another ID than its folder's is in a Themezer-NX 3 folder with old-ID themes. Ask for their
-        // current IDs (every version is newer than 1) so an update replaces each theme instead of moving it out of the folder.
-        std::vector<themezer::Newer> themes;
+        auto result = themezer::checkUpdates(asked, token);
+        std::unordered_map<std::string, std::string> mappedIds;
         if (result)
         {
-            std::vector<outdated::File> old;
             for (const themezer::Newer& newer : *result)
+                mappedIds.emplace(newer.asked, keyOf(newer.item));
+
+            // Resolve the IDs of any up-to-date themes in a pack we're updating, so its old files can be replaced
+            // in place. Version 1 asks for their current IDs irrespective of the local version.
+            std::vector<outdated::File> members;
+            for (const Folder& pack : *packs)
             {
-                if (newer.item.kind != themezer::Kind::Packs || newer.asked == keyOf(newer.item))
+                if (!mappedIds.contains(keyOf(themezer::Kind::Packs, pack.id)))
                     continue;
-                for (const Folder& pack : *packs)
+                for (const std::string& id : pack.themeIds)
                 {
-                    if (keyOf(themezer::Kind::Packs, pack.id) == newer.asked)
-                    {
-                        for (const std::string& id : pack.themeIds)
-                            old.push_back({'T', id, 1});
-                    }
+                    if (!mappedIds.contains(keyOf(themezer::Kind::Themes, id)))
+                        members.push_back({'T', id, 1});
                 }
             }
-            if (!old.empty())
+            auto themes = themezer::checkUpdates(outdated::queries(members), token);
+            if (!themes)
+                result = std::unexpected(themes.error());
+            else
             {
-                if (auto answered = themezer::checkUpdates(outdated::queries(old), token))
-                    themes = std::move(*answered);
-                else
-                    result = std::unexpected(answered.error());
+                for (const themezer::Newer& theme : *themes)
+                    mappedIds.emplace(theme.asked, keyOf(theme.item));
             }
         }
         log::info("Item updates: %zu items on the SD card asked about, %zu newer", asked.size(),
@@ -240,26 +236,19 @@ void check(std::function<void(const std::expected<size_t, themezer::Error>&)> do
                 log::info("Item updates: %s %s is newer, asked as %s", keyOf(newer.item).c_str(),
                             newer.item.name.c_str(), newer.asked.c_str());
         }
-        jobs::post([result = std::move(result), themes = std::move(themes), done] {
+        jobs::post([result = std::move(result), mappedIds = std::move(mappedIds), done] {
             running = false;
             if (result)
             {
                 items.clear();
                 indexes.clear();
-                renamed.clear();
+                resolvedKeys = std::move(mappedIds);
                 for (const themezer::Newer& newer : *result)
                 {
                     const std::string key = keyOf(newer.item);
-                    if (newer.asked != key)
-                        renamed[newer.asked] = key;
                     // asked as two IDs, an old one and its current one: listed once
                     if (indexes.emplace(key, items.size()).second)
                         items.push_back(newer.item);
-                }
-                for (const themezer::Newer& theme : themes)
-                {
-                    if (theme.asked != keyOf(theme.item))
-                        renamed[theme.asked] = keyOf(theme.item);
                 }
             }
             if (!done)

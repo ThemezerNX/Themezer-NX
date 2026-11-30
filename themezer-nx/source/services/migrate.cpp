@@ -36,11 +36,6 @@ struct Old
     std::string path;
 };
 
-char letterOf(themezer::Kind kind)
-{
-    return kind == themezer::Kind::Packs ? 'P' : kind == themezer::Kind::Splashes ? 'S' : 'T';
-}
-
 // The name Themezer gives the item, for its file or its pack's folder
 std::string nameOf(const themezer::Item& item)
 {
@@ -117,7 +112,7 @@ void v3Names(std::function<void(bool done)> then)
             {
                 const std::string key = one.letter + outdated::canonical(one.id);
                 const auto at = current.find(key);
-                if (at == current.end() || twice.count(key) > 0 || letterOf(at->second->kind) != one.letter)
+                if (at == current.end() || twice.count(key) > 0 || themezer::idLetter(at->second->kind) != one.letter)
                     continue;
                 const std::string to = one.path.substr(0, one.path.rfind('/') + 1) + nameOf(*at->second);
                 // never in place of another file: with one of that name there, both stay as they are

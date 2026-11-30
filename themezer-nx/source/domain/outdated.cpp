@@ -47,6 +47,11 @@ std::string canonical(std::string_view id)
     return out;
 }
 
+std::string requestId(char letter, std::string_view id)
+{
+    return names::hex(id) ? letter + canonical(id) : std::string(id);
+}
+
 std::optional<int64_t> millisOfId(std::string_view id)
 {
     if (!id.starts_with("Themezer:"))
@@ -100,11 +105,11 @@ std::vector<Query> queries(const std::vector<File>& files)
         if (std::string_view("TSP").find(file.letter) == std::string_view::npos || !names::hex(file.id) ||
             file.version <= 0)
             continue;
-        std::string quickId = std::string(1, file.letter) + canonical(file.id);
-        const auto [seen, added] = at.try_emplace(quickId, out.size());
+        std::string key = std::string(1, file.letter) + canonical(file.id);
+        const auto [seen, added] = at.try_emplace(key, out.size());
         if (added)
         {
-            out.push_back({std::move(quickId), {}});
+            out.push_back({std::move(key), {}});
             newest.push_back(file.version);
         }
         else
@@ -127,8 +132,8 @@ std::vector<std::string> fields(const std::vector<Query>& queries)
         const size_t end = std::min(queries.size(), first + kBatch);
         for (size_t i = first; i < end; ++i)
         {
-            text += (i > first ? " a" : "a") + std::to_string(i - first) + ":checkUpdates(items:[{quickId:\"" +
-                    queries[i].quickId + "\",version:\"" + queries[i].version + "\"}]){...F}";
+            text += (i > first ? " a" : "a") + std::to_string(i - first) + ":checkUpdatesById(items:[{id:\"" +
+                    queries[i].key + "\",version:\"" + queries[i].version + "\"}]){...F}";
         }
         out.push_back(std::move(text));
     }

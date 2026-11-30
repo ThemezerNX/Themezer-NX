@@ -118,7 +118,7 @@ void LocalPackScene::openOptions()
         actions.push_back({Icon::Install, "Install All", "", true, false, [dir] { installLocalPack(dir); }});
     if (!last_.themezerId.empty())
         actions.push_back({Icon::Globe, "Show on Themezer", "", true, false,
-                           [quickId = "P" + last_.themezerId] { showOnThemezer(quickId); }});
+                           [id = last_.themezerId] { showOnThemezer(id, Kind::Packs); }});
     // the page goes by itself when the folder has
     actions.push_back({Icon::Trash, "Delete pack", "", true, true, [dir] { deleteLocalPack(dir); }});
     App::get().scenes().emplace<ui::ActionSheet>(last_.name, std::move(actions), accentOf(Kind::Packs).solid, 0);
@@ -212,8 +212,8 @@ void LocalPackScene::draw()
         // as Themezer's pack page has them, where its description would be: the space under the picture
         float y = drawHeading(last_.name, last_.author, kSide, kTop + pictureH + 24, kColumnW, accent, 2);
         y = drawFact(Icon::SdCard, megabytes(last_.size), kSide, y, kColumnW, accent);
-        if (!last_.themezerId.empty())
-            y = drawFact(Icon::Hash, "Quick ID P" + last_.themezerId, kSide, y, kColumnW, accent);
+        if (!last_.themezerId.empty() && !last_.v3Name)
+            y = drawFact(Icon::Hash, "ID " + last_.themezerId, kSide, y, kColumnW, accent);
     }
     {
         const Layer layer((1 - shown) * 40, 0, shown);

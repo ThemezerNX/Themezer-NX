@@ -57,7 +57,7 @@ float drawFacts(const themezer::Item& item, float x, float y, float width, Accen
             *packRow = y;
         fact(Icon::Pack, "From the pack " + item.packName, true);
     }
-    fact(Icon::Hash, "Quick ID " + item.quickId);
+    fact(Icon::Hash, "ID " + item.id);
     return y;
 }
 
@@ -112,7 +112,7 @@ std::vector<ui::Action> DetailsScene::options() const
 {
     std::vector<ui::Action> actions;
     if (item_.kind == Kind::Themes && !item_.packId.empty())
-        actions.push_back({Icon::Pack, "Open pack", "", true, false, [id = item_.packId] { showOnThemezer("P" + id); }});
+        actions.push_back({Icon::Pack, "Open pack", "", true, false, [id = item_.packId] { showOnThemezer(id); }});
     if (badgeOf(item_) == Badge::Installed)
         actions.push_back({Icon::Trash, "Uninstall", "", true, true,
                            [slot = installs::slotOf(item_)] { uninstallPart(slot); }});
@@ -121,8 +121,8 @@ std::vector<ui::Action> DetailsScene::options() const
 
 void DetailsScene::openPack() const
 {
-    // looked up as its Quick ID would be: the theme has only the pack's ID and name
-    showOnThemezer("P" + item_.packId);
+    // looked up as its ID would be: the theme has only the pack's ID and name
+    showOnThemezer(item_.packId);
 }
 
 void DetailsScene::view()

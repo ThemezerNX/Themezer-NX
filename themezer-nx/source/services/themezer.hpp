@@ -24,6 +24,11 @@ enum class Kind : uint8_t
     Splashes,
 };
 
+constexpr char idLetter(Kind kind)
+{
+    return kind == Kind::Packs ? 'P' : kind == Kind::Splashes ? 'S' : 'T';
+}
+
 // The parts of the HOME Menu a theme is for, in the API's order.
 constexpr int kTargetCount = 7;
 const char* targetLabel(int target); // as the website names it: "Home Menu", or "Unknown"
@@ -53,7 +58,6 @@ struct Item
 {
     Kind kind = Kind::Themes;
     std::string id;
-    std::string quickId;
     std::string name;
     std::string creator;
     std::string description;
@@ -68,7 +72,7 @@ struct Item
     std::string packId;
     std::string packName;
     std::string packCreator;
-    // A remote install (a Quick ID for a file somewhere else): only its name, author, date, target and download.
+    // A remote install (a temporary ID for a file somewhere else): only its name, author, date, target and download.
     bool remote = false;
 };
 
@@ -109,9 +113,10 @@ inline Error storageError(const std::string& path, int code = errno)
 }
 
 std::expected<Page, Error> fetchPage(const Query& query, const CancelToken& token);
-std::expected<Item, Error> lookupQuickId(const std::string& quickId, const CancelToken& token);
-// An item Themezer has a newer version of, and the Quick ID it was asked as: Themezer answers an ID from before its IDs
-// changed (Themezer-NX 3's, "P25AD") under the item's current one ("P196D9").
+std::expected<Item, Error> lookupId(const std::string& id, const CancelToken& token,
+                                    std::optional<Kind> localKind = std::nullopt);
+// A newer item and the original request key. Themezer can answer a pre-catalog ID ("P25AD") with its current ID
+// ("196D9").
 struct Newer
 {
     std::string asked;
