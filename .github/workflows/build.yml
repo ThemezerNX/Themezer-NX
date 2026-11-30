@@ -20,8 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Install zlib
-        run: sudo apt-get update && sudo apt-get install -y zlib1g-dev
+      - name: Install zlib and SDL2
+        run: sudo apt-get update && sudo apt-get install -y zlib1g-dev libsdl2-dev
       - name: Run the tests
         run: make -C themezer-nx/desktop test
 

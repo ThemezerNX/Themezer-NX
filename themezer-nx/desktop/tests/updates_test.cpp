@@ -1,0 +1,403 @@
+// make -C desktop test: the update check under old IDs (item_updates), and the migrations' renames (migrate). The API,
+// the workers and the SD card scan are faked here at link time; the renames happen in a folder under /tmp.
+
+#include "domain/installed.hpp"
+#include "domain/installs.hpp"
+#include "services/item_updates.hpp"
+#include "services/local.hpp"
+#include "services/migrate.hpp"
+#include "sys/log.hpp"
+#include "ui/overlays.hpp"
+
+#include <cassert>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace tz;
+
+namespace
+{
+
+const std::string kDir = "/tmp/themezer-updates-test";
+
+// what the fake API was asked, a list per request; and what it answers to one item
+std::vector<std::vector<outdated::Query>> asked;
+std::vector<themezer::Item> (*answer)(const outdated::Query&) = nullptr;
+
+// what the fake scan finds
+std::vector<library::Entry> sdEntries;
+std::vector<local::Pack> sdPacks;
+
+std::vector<std::pair<std::string, std::string>> queueMoves;
+
+} // namespace
+
+// the SD card (sd.h)
+const char* testSd(const char* path)
+{
+    static thread_local std::string mapped;
+    if (!path || std::strncmp(path, "/Themes", 7) != 0)
+        return path;
+    mapped = kDir + path;
+    return mapped.c_str();
+}
+
+int testRename(const char* from, const char* to)
+{
+    const std::string a = testSd(from), b = testSd(to);
+    return (rename)(a.c_str(), b.c_str());
+}
+
+namespace tz
+{
+namespace log
+{
+void info(const char*, ...) {}
+} // namespace log
+namespace jobs
+{
+void run(Lane, std::function<void()> work)
+{
+    work();
+}
+void post(std::function<void()> done)
+{
+    done();
+}
+} // namespace jobs
+namespace library
+{
+std::optional<int64_t> builtAt(const std::string&)
+{
+    return std::nullopt;
+}
+} // namespace library
+namespace themezer
+{
+std::expected<std::vector<Newer>, Error> checkUpdates(const std::vector<outdated::Query>& queries, const CancelToken&)
+{
+    std::vector<Newer> out;
+    if (queries.empty()) // as the real one: no request
+        return out;
+    asked.push_back(queries);
+    for (const outdated::Query& query : queries)
+    {
+        for (themezer::Item& item : answer(query))
+            out.push_back({query.key, std::move(item)});
+    }
+    return out;
+}
+std::string dateOf(const std::string& iso)
+{
+    return iso;
+}
+} // namespace themezer
+namespace local
+{
+Library& Library::get()
+{
+    static Library library;
+    return library;
+}
+void Library::rescan(std::function<void()> then)
+{
+    entries_ = sdEntries;
+    packs_ = sdPacks;
+    if (then)
+        then();
+}
+} // namespace local
+namespace installs
+{
+void moved(const std::string& from, const std::string& to)
+{
+    queueMoves.emplace_back(from, to);
+}
+} // namespace installs
+namespace installed
+{
+void moved(const std::vector<std::pair<std::string, std::string>>&) {}
+} // namespace installed
+namespace ui
+{
+void toast(std::string, ToastKind) {}
+} // namespace ui
+} // namespace tz
+
+namespace
+{
+
+library::Entry entry(library::Kind kind, std::string path, std::string id, bool v3 = false)
+{
+    library::Entry one;
+    one.kind = kind;
+    one.fileName = path.substr(path.rfind('/') + 1);
+    one.path = std::move(path);
+    one.themezerId = std::move(id);
+    one.v3Name = v3;
+    one.modified = 1700000000;
+    return one;
+}
+
+themezer::Item item(themezer::Kind kind, std::string id, std::string name = "", std::string creator = "", int target = -1)
+{
+    themezer::Item one;
+    one.kind = kind;
+    one.id = std::move(id);
+    one.name = std::move(name);
+    one.creator = std::move(creator);
+    one.target = target;
+    one.downloadUrl = "https://cdn.example/" + one.id;
+    one.updatedAt = "2026-11-30";
+    return one;
+}
+
+bool exists(const std::string& path)
+{
+    return access(path.c_str(), F_OK) == 0; // mapped by sd.h
+}
+
+void make(const std::string& path, const char* text = "x")
+{
+    FILE* file = fopen(path.c_str(), "wb");
+    assert(file);
+    std::fputs(text, file);
+    std::fclose(file);
+}
+
+std::string read(const std::string& path)
+{
+    FILE* file = fopen(path.c_str(), "rb");
+    assert(file);
+    char text[16];
+    const size_t got = std::fread(text, 1, sizeof text, file);
+    std::fclose(file);
+    return std::string(text, got);
+}
+
+void clear()
+{
+    const int status = std::system(("rm -rf " + kDir).c_str());
+    assert(status == 0);
+}
+
+void fresh()
+{
+    clear();
+    mkdir(kDir.c_str(), 0755);
+    mkdir("/Themes", 0755);
+    mkdir("/Themes/ThemezerNX", 0755);
+    asked.clear();
+    queueMoves.clear();
+}
+
+bool has(const std::vector<outdated::Query>& queries, const std::string& key, const std::string& version)
+{
+    for (const outdated::Query& query : queries)
+    {
+        if (query.key == key && query.version == version)
+            return true;
+    }
+    return false;
+}
+
+// An old-ID theme loose on the SD card, and a pack folder under an old ID with an old-ID theme (up to date by itself)
+// and a current one.
+std::vector<themezer::Item> updatesAnswer(const outdated::Query& query)
+{
+    using themezer::Kind;
+    if (query.key == "T25AD")
+        return {item(Kind::Themes, "196D9")};
+    if (query.key == "P1B18")
+    {
+        themezer::Item pack = item(Kind::Packs, "1E93C", "Pack", "me");
+        pack.themes = {item(Kind::Themes, "AAAA"), item(Kind::Themes, "2222")};
+        return {pack};
+    }
+    // every version is newer than 1: the re-ask for a pack's themes
+    if (query.key == "T1111" && query.version == "1")
+        return {item(Kind::Themes, "AAAA")};
+    if (query.key == "T2222" && query.version == "1")
+        return {item(Kind::Themes, "2222")};
+    return {};
+}
+
+void updates()
+{
+    using themezer::Kind;
+    fresh();
+    const std::string loose = "/Themes/Forest by soulsart (Home Menu) (Themezer-25AD).nxtheme";
+    const std::string dir = "/Themes/Pack by me (Themezer-1B18)";
+    const std::string old = dir + "/A by me (Home Menu) (Themezer-1111).nxtheme";
+    const std::string kept = dir + "/B by me (Lockscreen) (Themezer-2222).nxtheme";
+    sdEntries = {entry(library::Kind::Theme, loose, "25AD"), entry(library::Kind::Theme, old, "1111"),
+                 entry(library::Kind::Theme, kept, "2222")};
+    local::Pack pack;
+    pack.dir = dir;
+    pack.themezerId = "1B18";
+    pack.themes = {1, 2};
+    sdPacks = {pack};
+    local::Library::get().rescan();
+    answer = updatesAnswer;
+
+    size_t newer = 0;
+    itemupdates::check([&](const std::expected<size_t, themezer::Error>& found) {
+        assert(found);
+        newer = *found;
+    });
+    // the pack and the loose theme; the pack's themes are no items of their own
+    assert(newer == 2 && itemupdates::count() == 2);
+
+    // the pack's themes that its answer didn't map are asked again at version 1, and only those
+    assert(asked.size() == 2);
+    assert(has(asked[0], "T25AD", "1700000000000") && has(asked[0], "P1B18", "1700000000000"));
+    assert(asked[1].size() == 2 && has(asked[1], "T1111", "1") && has(asked[1], "T2222", "1"));
+
+    // resolvedKeys: an old ID finds its current item, the case not mattering
+    const themezer::Item* theme = itemupdates::find(Kind::Themes, "25ad");
+    assert(theme && theme->id == "196D9");
+    assert(itemupdates::find(Kind::Themes, "196D9") == theme);
+    assert(!itemupdates::find(Kind::Splashes, "25AD")); // another kind's key
+    const themezer::Item* found = itemupdates::find(Kind::Packs, "1B18");
+    assert(found && found->id == "1E93C");
+    assert(!itemupdates::find(Kind::Themes, "1111")); // only mapped, not newer by itself
+    assert(itemupdates::same("1111", found->themes[0]));
+
+    // folderOf: the pack under its old ID has its folder; the old-ID theme is replaced in place, none moved out
+    const auto plans = itemupdates::plan({*found, *theme});
+    assert(plans.size() == 2);
+    const itemupdates::Plan& packPlan = plans[0];
+    assert(packPlan.key == "P1E93C" && packPlan.steps.size() == 2);
+    assert(packPlan.steps[0].key == "TAAAA" && packPlan.steps[0].folder == dir);
+    assert(packPlan.steps[0].others == std::vector<std::string>{old});
+    assert(packPlan.steps[1].key == "T2222" && packPlan.steps[1].others == std::vector<std::string>{kept});
+    assert(packPlan.takeOut.empty());
+    assert(packPlan.rename.first == dir && packPlan.rename.second == "/Themes/Pack by me (Themezer-1E93C)");
+    assert(itemupdates::describe(*found) == "Updated 2026-11-30");
+    assert(plans[1].key == "T196D9" && plans[1].steps.size() == 1 &&
+           plans[1].steps[0].others == std::vector<std::string>{loose});
+}
+
+std::vector<themezer::Item> v3Answer(const outdated::Query& query)
+{
+    using themezer::Kind;
+    assert(query.version == "1");
+    if (query.key == "T25AD")
+        return {item(Kind::Themes, "196D9", "Forest", "soulsart", 0)};
+    if (query.key == "S25AD")
+        return {item(Kind::Splashes, "1EB6B", "Sky", "me")};
+    if (query.key == "T3C") // not the kind asked about
+        return {item(Kind::Packs, "3D", "Lake", "me")};
+    if (query.key == "T4D")
+        return {item(Kind::Themes, "4E", "Moss", "me", 0)};
+    return {};
+}
+
+void v3Names()
+{
+    fresh();
+    const std::string root = "/Themes/ThemezerNX/";
+    const std::string theme = root + "Forest by soulsart (Home Menu-25AD).nxtheme";
+    const std::string splash = root + "Sky by me (splash-25AD).bmp";
+    const std::string wrongKind = root + "Lake by me (Home Menu-3C).nxtheme";
+    const std::string colliding = root + "Moss by me (Home Menu-4D).nxtheme";
+    const std::string taken = root + "Moss by me (Home Menu) (Themezer-4E).nxtheme";
+    for (const std::string& path : {theme, splash, wrongKind, colliding})
+        make(path);
+    make(taken, "website");
+    sdEntries = {entry(library::Kind::Theme, theme, "25AD", true), entry(library::Kind::Splash, splash, "25AD", true),
+                 entry(library::Kind::Theme, wrongKind, "3C", true),
+                 entry(library::Kind::Theme, colliding, "4D", true)};
+    sdPacks = {};
+    local::Library::get().rescan();
+    answer = v3Answer;
+
+    std::vector<std::string> finished;
+    bool then = false;
+    migrate::run({"plain-ids"}, [&](const char* id) { finished.emplace_back(id); }, [&] { then = true; });
+    assert(then && finished == std::vector<std::string>{"v3-names"});
+    assert(asked.size() == 1 && asked[0].size() == 4);
+
+    // the same old ID as a theme and as a splash: each by its letter
+    assert(!exists(theme) && exists(root + "Forest by soulsart (Home Menu) (Themezer-196D9).nxtheme"));
+    assert(!exists(splash) && exists(root + "Sky by me (Themezer-1EB6B).bmp"));
+    // answered as another kind: stays
+    assert(exists(wrongKind) && !exists(root + "Lake by me (Themezer-3D)"));
+    // a file of that name there already: both stay as they are
+    assert(exists(colliding) && read(taken) == "website");
+    assert(queueMoves.size() == 2);
+    for (const auto& [from, to] : queueMoves)
+        assert(from != colliding && from != wrongKind);
+}
+
+void plainIds()
+{
+    fresh();
+    const std::string theme = "/Themes/Forest by soulsart (Home Menu, JAG Layout by migush) (Themezer-T1E93D).nxtheme";
+    const std::string splash = "/Themes/X by y (Themezer-S19CE2).bmp";
+    const std::string dir = "/Themes/Pack by me (Themezer-P1E93C)";
+    const std::string inPack = dir + "/A by me (Home Menu) (Themezer-T1111).nxtheme";
+    const std::string plain = "/Themes/C by me (Themezer-1A).nxtheme";
+    const std::string colliding = "/Themes/D by me (Themezer-T2B).nxtheme";
+    const std::string taken = "/Themes/D by me (Themezer-2B).nxtheme";
+    mkdir(dir.c_str(), 0755);
+    for (const std::string& path : {theme, splash, inPack, plain, colliding})
+        make(path);
+    make(taken, "website");
+    sdEntries = {entry(library::Kind::Theme, theme, "1E93D"), entry(library::Kind::Splash, splash, "19CE2"),
+                 entry(library::Kind::Theme, inPack, "1111"), entry(library::Kind::Theme, plain, "1A"),
+                 entry(library::Kind::Theme, colliding, "2B")};
+    local::Pack pack;
+    pack.dir = dir;
+    pack.themezerId = "1E93C";
+    pack.themes = {2};
+    sdPacks = {pack};
+    local::Library::get().rescan();
+
+    std::vector<std::string> finished;
+    migrate::run({"v3-names"}, [&](const char* id) { finished.emplace_back(id); }, [] {});
+    assert(finished == std::vector<std::string>{"plain-ids"});
+    assert(asked.empty()); // nothing to ask
+
+    // one letter off, the rest as it was; the file in the folder before the folder
+    const std::string plainTheme = "/Themes/Forest by soulsart (Home Menu, JAG Layout by migush) (Themezer-1E93D).nxtheme";
+    const std::string plainSplash = "/Themes/X by y (Themezer-19CE2).bmp";
+    const std::string plainDir = "/Themes/Pack by me (Themezer-1E93C)";
+    const std::string plainInPack = plainDir + "/A by me (Home Menu) (Themezer-1111).nxtheme";
+    assert(exists(plainTheme) && !exists(theme));
+    assert(exists(plainSplash) && !exists(splash));
+    assert(exists(plainInPack) && !exists(dir));
+    assert(exists(plain));
+    assert(exists(colliding) && read(taken) == "website");
+    assert(queueMoves.size() == 4);
+
+    // again, on what the first run left: nothing to rename
+    sdEntries = {entry(library::Kind::Theme, plainTheme, "1E93D"), entry(library::Kind::Splash, plainSplash, "19CE2"),
+                 entry(library::Kind::Theme, plainInPack, "1111"), entry(library::Kind::Theme, plain, "1A"),
+                 entry(library::Kind::Theme, colliding, "2B"), entry(library::Kind::Theme, taken, "2B")};
+    sdPacks[0].dir = plainDir;
+    local::Library::get().rescan();
+    queueMoves.clear();
+    finished.clear();
+    migrate::run({"v3-names"}, [&](const char* id) { finished.emplace_back(id); }, [] {});
+    assert(finished == std::vector<std::string>{"plain-ids"} && queueMoves.empty());
+    assert(exists(plainTheme) && exists(plainSplash) && exists(plainInPack) && exists(plain) && exists(colliding) &&
+           read(taken) == "website");
+}
+
+} // namespace
+
+int main()
+{
+    updates();
+    v3Names();
+    plainIds();
+    clear();
+    std::puts("updates: old IDs mapped, a pack's folder and themes under old IDs, NX 3 names by kind letter, plain IDs, "
+              "collisions kept");
+    return 0;
+}

@@ -100,7 +100,7 @@ void v3Names(std::function<void(bool done)> then)
         }
         else
         {
-            // what each Quick ID is now; one two items answer for is left as it is
+            // what each key is now; one two items answer for is left as it is
             std::unordered_map<std::string, const themezer::Item*> current;
             std::unordered_set<std::string> twice;
             for (const themezer::Newer& newer : *answers)

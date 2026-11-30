@@ -41,7 +41,8 @@ clean:
 	rm -rf build build-asan themezer-nx-desktop themezer-nx-desktop-asan
 
 test: build/tests/archive_test build/tests/thumbhash_test build/tests/version_test build/tests/names_test \
-      build/tests/outdated_test build/tests/report_test build/tests/certificates_test build/tests/session_test
+      build/tests/outdated_test build/tests/report_test build/tests/certificates_test build/tests/session_test \
+      build/tests/updates_test
 	./build/tests/archive_test
 	./build/tests/thumbhash_test
 	./build/tests/version_test
@@ -50,6 +51,7 @@ test: build/tests/archive_test build/tests/thumbhash_test build/tests/version_te
 	./build/tests/report_test
 	./build/tests/certificates_test
 	./build/tests/session_test
+	./build/tests/updates_test
 
 build/tests/archive_test: tests/archive_test.cpp ../source/core/archive.cpp
 	@mkdir -p $(dir $@)
@@ -83,3 +85,9 @@ build/tests/certificates_test: tests/certificates_test.cpp ../source/core/certif
 build/tests/session_test: tests/session_test.cpp ../source/domain/session.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) -std=c++23 -g -O1 -I../source $^ -o $@
+
+# item_updates and migrate with the API, the workers and the scan faked by the test; sd.h maps /Themes to its folder
+build/tests/updates_test: tests/updates_test.cpp ../source/services/item_updates.cpp ../source/services/migrate.cpp \
+                          ../source/domain/outdated.cpp ../source/domain/names.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) -std=c++23 -g -O1 -Iinclude -I../source $(SDL_CFLAGS) -DTZ_DESKTOP -include tests/sd.h $^ -o $@

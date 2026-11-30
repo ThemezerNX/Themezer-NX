@@ -1,0 +1,14 @@
+// Force-included in updates_test: the SD card's /Themes is a folder of the test's, as hooks.h has it for the desktop
+// app (without hooks.h's SDL_image, SDL_ttf and curl). The system's headers come first, so the macros only touch the code.
+#pragma once
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <cstdio>
+
+const char* testSd(const char* path);
+int testRename(const char* from, const char* to);
+#define access(path, mode) access(testSd(path), mode)
+#define fopen(path, mode) fopen(testSd(path), mode)
+#define mkdir(path, mode) mkdir(testSd(path), mode)
+#define rename(from, to) testRename(from, to)
