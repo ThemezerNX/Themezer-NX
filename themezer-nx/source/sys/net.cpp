@@ -320,6 +320,15 @@ static Response request(const std::string& url, const CancelToken* token, Progre
                         const char* sentHeader, const std::string* body = nullptr, FILE* file = nullptr)
 {
     Response response;
+#ifdef TZ_DESKTOP
+    // THEMEZER_OFFLINE: every request fails as if offline, the API's POSTs too
+    if (themezerDesktopOffline(url.c_str()))
+    {
+        response.curlCode = CURLE_COULDNT_CONNECT;
+        response.error = "Desktop offline test";
+        return response;
+    }
+#endif
     if (!threadEasy)
         threadEasy = curl_easy_init();
     CURL* easy = threadEasy;
@@ -481,29 +490,11 @@ static Response request(const std::string& url, const CancelToken* token, Progre
 Response get(const std::string& url, const CancelToken* token, Progress* progress, long timeoutSeconds,
              const char* sentHeader)
 {
-#ifdef TZ_DESKTOP
-    if (themezerDesktopOffline(url.c_str()))
-    {
-        Response response;
-        response.curlCode = CURLE_COULDNT_CONNECT;
-        response.error = "Desktop offline test";
-        return response;
-    }
-#endif
     return request(url, token, progress, timeoutSeconds, sentHeader);
 }
 
 Response download(const std::string& url, FILE* file, const CancelToken* token, Progress* progress)
 {
-#ifdef TZ_DESKTOP
-    if (themezerDesktopOffline(url.c_str()))
-    {
-        Response response;
-        response.curlCode = CURLE_COULDNT_CONNECT;
-        response.error = "Desktop offline test";
-        return response;
-    }
-#endif
     return request(url, token, progress, 0, nullptr, nullptr, file);
 }
 
