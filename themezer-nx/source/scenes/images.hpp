@@ -26,6 +26,8 @@ public:
     std::shared_ptr<gfx::Picture> placeholder(const std::string& thumbHash);
     // Once a frame: lets go of what hasn't been looked at for a while when there's a lot.
     void tick();
+    // For a big picture coming (full screen): for the next few seconds only what's on the screen is kept.
+    void makeRoom();
     void clear();
 
 private:
@@ -40,7 +42,10 @@ private:
     };
     std::unordered_map<std::string, Entry> pictures_;
     std::unordered_map<std::string, Entry> placeholders_;
+    // The hard caps, and all but what's on the screen when tight or while room is wanted.
+    void keepCaps(float now, bool tight);
     bool tight_ = false; // a texture failed: the next tick lets go of all it can
+    float roomUntil_ = 0;
     float lastSweep_ = 0;
 };
 

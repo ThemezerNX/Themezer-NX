@@ -238,6 +238,23 @@ size_t textLineCount()
 void beginTextFrame()
 {
     ++frame;
+    // a hard cap on their textures (fast scrolling left 800): those not drawn in the last two frames go
+    constexpr size_t kMaxLines = 200;
+    if (lines.size() > kMaxLines)
+    {
+        for (auto it = lines.begin(); it != lines.end();)
+        {
+            if (frame - it->second.used > 2)
+            {
+                SDL_DestroyTexture(it->second.texture);
+                it = lines.erase(it);
+            }
+            else
+            {
+                ++it;
+            }
+        }
+    }
     if (frame % 60 != 0)
         return;
     // a line not drawn for two seconds is likely gone from the screen

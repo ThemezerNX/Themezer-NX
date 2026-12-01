@@ -26,6 +26,16 @@ namespace
 constexpr size_t kKeepBytes = 48 * 1024 * 1024;
 constexpr size_t kKeepBytesApplet = 12 * 1024 * 1024; // with gfx's spare textures, as much as 16 MB was
 constexpr size_t kKeepPlaceholders = 320;
+// Hard caps on textures, kept every frame: in album mode the GPU ran out (GL error 0x505) at about 20 MB of pictures
+// with 190 of them and 200 text lines live, the heap 60 MB free. What wasn't drawn in the last few frames goes first.
+constexpr size_t kMaxPictures = 120, kMaxPicturesApplet = 32;
+constexpr size_t kMaxPlaceholdersApplet = 96;
+constexpr float kRecent = 0.1f; // seconds: drawn since, it's on the screen
+
+bool applet()
+{
+    return appletGetAppletType() == AppletType_LibraryApplet;
+}
 constexpr float kStillWanted = 2.5f; // seconds: a picture not looked at since is skipped when its turn comes
 // a card that's only flashing past, the grid scrolling fast, isn't worth downloading for
 constexpr float kSettle = 0.12f;
@@ -70,8 +80,8 @@ std::shared_ptr<gfx::Picture> Images::get(const std::string& url)
         }
         SDL_Surface* surface = gfx::decodeImage(response.body.data(), response.body.size());
         if (!surface)
-            log::warn("Picture %.80s: %zu bytes of %s didn't decode", safeUrl.c_str(), response.body.size(),
-                      response.contentType.c_str());
+            log::warn("Picture %.80s: %zu bytes of %s didn't decode: %s", safeUrl.c_str(), response.body.size(),
+                      response.contentType.c_str(), SDL_GetError());
         return surface;
     });
 }
@@ -84,7 +94,7 @@ std::shared_ptr<gfx::Picture> Images::load(const std::string& key, std::function
         entry.seen = now;
     entry.used = now;
     // a picture that didn't come is tried again, a while later
-    if (entry.failed && now - entry.failedAt > 10)
+    if (entry.failed && now - entry.failedAt > 4)
         entry.failed = false;
     if (entry.picture || entry.failed)
         return entry.picture;
@@ -113,7 +123,12 @@ std::shared_ptr<gfx::Picture> Images::load(const std::string& key, std::function
             }
             const std::string safeKey = key.substr(0, key.find_first_of("?#"));
             if (!surface)
+            {
                 log::warn("Picture %.80s: not downloaded or decoded", safeKey.c_str());
+                images.makeRoom(); // a big one may not have had the memory to decode
+            }
+            // room first: off-screen textures go before a new one is made (this entry, still requested, stays)
+            images.keepCaps(gfx::time(), false);
             it->second.requested = false;
             it->second.picture = gfx::Picture::fromSurface(surface);
             // no texture is a failure too, tried again later, not downloaded again the next frame
@@ -154,41 +169,81 @@ std::shared_ptr<gfx::Picture> Images::placeholder(const std::string& thumbHash)
     return entry.picture;
 }
 
-void Images::tick()
+void Images::makeRoom()
 {
-    const float now = gfx::time();
-    if (now - lastSweep_ < 1 && !tight_)
-        return;
-    lastSweep_ = now;
-    // a texture didn't fit on the GPU: let go of every picture off the screen, so the retry has room
-    const bool tight = std::exchange(tight_, false);
+    roomUntil_ = gfx::time() + 3;
+}
+
+void Images::keepCaps(float now, bool tight)
+{
+    const bool room = tight || now < roomUntil_;
     const auto bytes = [](const Entry& entry) {
         return entry.picture ? static_cast<size_t>(entry.picture->width()) * entry.picture->height() * 4 : 0;
     };
-    const auto sweep = [&](std::unordered_map<std::string, Entry>& map, size_t keepBytes, size_t keepCount) {
-        size_t total = 0;
+    // Lets go of the least recently drawn of those not drawn since idle seconds and not being made, until the map
+    // has no more than keepBytes in pictures and keepCount pictures.
+    const auto sweep = [&](std::unordered_map<std::string, Entry>& map, size_t keepBytes, size_t keepCount,
+                           float idle) {
+        size_t total = 0, count = 0;
         for (const auto& [key, entry] : map)
+        {
             total += bytes(entry);
-        if (total <= keepBytes && map.size() <= keepCount)
+            count += entry.picture != nullptr;
+        }
+        if (total <= keepBytes && count <= keepCount)
             return;
         std::vector<std::pair<float, std::string>> byAge;
         for (const auto& [key, entry] : map)
         {
-            // what's on screen, or being downloaded, stays
-            if (now - entry.used > 1 && !entry.requested)
+            if (now - entry.used > idle && !entry.requested)
                 byAge.emplace_back(entry.used, key);
         }
         std::sort(byAge.begin(), byAge.end());
-        for (size_t i = 0; i < byAge.size() && (total > keepBytes || map.size() > keepCount); ++i)
+        for (size_t i = 0; i < byAge.size() && (total > keepBytes || count > keepCount); ++i)
         {
             auto it = map.find(byAge[i].second);
             total -= bytes(it->second);
+            count -= it->second.picture != nullptr;
             map.erase(it);
         }
     };
-    sweep(pictures_, tight ? 0 : appletGetAppletType() == AppletType_LibraryApplet ? kKeepBytesApplet : kKeepBytes,
-          SIZE_MAX);
-    sweep(placeholders_, SIZE_MAX, tight ? 0 : kKeepPlaceholders);
+    const bool album = applet();
+    // every frame: the hard caps, and all but what's on the screen when room is wanted
+    sweep(pictures_, room ? 0 : SIZE_MAX, room ? 0 : album ? kMaxPicturesApplet : kMaxPictures, kRecent);
+    sweep(placeholders_, SIZE_MAX, room ? 0 : album ? kMaxPlaceholdersApplet : kKeepPlaceholders, kRecent);
+}
+
+void Images::tick()
+{
+    const float now = gfx::time();
+    // a texture didn't fit on the GPU: let go of every picture off the screen, so the retry has room
+    keepCaps(now, std::exchange(tight_, false));
+    if (now - lastSweep_ < 1)
+        return;
+    lastSweep_ = now;
+    // once a second, the byte budget, sparing what was drawn in the last second
+    const auto bytes = [](const Entry& entry) {
+        return entry.picture ? static_cast<size_t>(entry.picture->width()) * entry.picture->height() * 4 : 0;
+    };
+    size_t total = 0;
+    for (const auto& [key, entry] : pictures_)
+        total += bytes(entry);
+    const size_t keepBytes = applet() ? kKeepBytesApplet : kKeepBytes;
+    if (total <= keepBytes)
+        return;
+    std::vector<std::pair<float, std::string>> byAge;
+    for (const auto& [key, entry] : pictures_)
+    {
+        if (now - entry.used > 1 && !entry.requested)
+            byAge.emplace_back(entry.used, key);
+    }
+    std::sort(byAge.begin(), byAge.end());
+    for (size_t i = 0; i < byAge.size() && total > keepBytes; ++i)
+    {
+        auto it = pictures_.find(byAge[i].second);
+        total -= bytes(it->second);
+        pictures_.erase(it);
+    }
 }
 
 void Images::clear()

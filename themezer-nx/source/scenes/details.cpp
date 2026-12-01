@@ -244,6 +244,7 @@ PictureScene::PictureScene(std::string url, std::string thumbUrl, std::string th
         return picture;
     };
     final_ = [url] { return images().get(url) != nullptr; };
+    images().makeRoom(); // a full-screen picture needs room the thumbnails behind it hold
     sfx::play(sfx::Sound::Open);
 }
 

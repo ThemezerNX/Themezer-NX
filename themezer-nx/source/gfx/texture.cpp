@@ -59,7 +59,12 @@ SDL_Texture* reuse(SDL_Surface* surface)
             continue;
         SDL_Texture* texture = *it;
         spares.erase(it);
-        if (SDL_UpdateTexture(texture, nullptr, surface->pixels, surface->pitch) == 0)
+        // SDL doesn't check GL's errors: a fill that failed would leave a blank picture
+        if (SDL_UpdateTexture(texture, nullptr, surface->pixels, surface->pitch) == 0
+#ifndef TZ_DESKTOP
+            && glError() == 0
+#endif
+        )
             return texture;
         SDL_DestroyTexture(texture);
         return nullptr;
@@ -234,9 +239,10 @@ SDL_Surface* decodeImage(const void* data, size_t size)
     if (!rw)
         return nullptr;
     SDL_Surface* surface = IMG_Load_RW(rw, 1);
-    if (!surface)
-        return nullptr;
-    // one format for every picture, which the renderer takes as it is
+    if (!surface || surface->format->format == SDL_PIXELFORMAT_ABGR8888)
+        return surface;
+    // one format for every picture, which the renderer takes as it is; not copied when it's already in it (WebP
+    // with alpha): an HD picture, 3.6 MB, failed to decode with two copies of it at once
     SDL_Surface* converted = SDL_ConvertSurfaceFormat(surface, SDL_PIXELFORMAT_ABGR8888, 0);
     SDL_FreeSurface(surface);
     return converted;
