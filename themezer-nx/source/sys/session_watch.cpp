@@ -342,6 +342,11 @@ void phase(const char* name)
     phaseSince = nowMs();
 }
 
+const char* currentPhase()
+{
+    return mainPhase.load();
+}
+
 bool watchdogRunning()
 {
     return watching;
@@ -355,7 +360,7 @@ void holdWatch(bool hold)
 
 void saveNow() { snapshot(); }
 
-void saveFatal() noexcept
+void saveFatal(const char* why) noexcept
 {
     try
     {
@@ -376,9 +381,10 @@ void saveFatal() noexcept
         std::tm local{};
         if (localtime_r(&now, &local))
             std::strftime(clock, sizeof(clock), "%H:%M:%S", &local);
-        char line[160];
-        std::snprintf(line, sizeof(line), "%s.000 E the app stopped on a fatal error (%llu used, %llu available)",
-                      clock, static_cast<unsigned long long>(memory.used), static_cast<unsigned long long>(memory.available));
+        char line[256];
+        std::snprintf(line, sizeof(line), "%s.000 E the app stopped on a fatal error: %s (%llu used, %llu available)",
+                      clock, why ? why : "", static_cast<unsigned long long>(memory.used),
+                      static_cast<unsigned long long>(memory.available));
         next.report.log.emplace_back(line);
         const auto text = toText(next);
         (void)files::write(kPath, {reinterpret_cast<const uint8_t*>(text.data()), text.size()});

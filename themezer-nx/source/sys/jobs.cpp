@@ -9,6 +9,7 @@
 #include <chrono>
 #include <deque>
 #include <mutex>
+#include <new>
 #include <vector>
 
 namespace tz::jobs
@@ -151,7 +152,17 @@ void drain()
         ready.swap(posted);
     }
     for (auto& done : ready)
-        done();
+    {
+        // one that couldn't get its memory is lost, not the rest with it
+        try
+        {
+            done();
+        }
+        catch (const std::bad_alloc&)
+        {
+            log::error("Out of memory in posted work; the heap's largest block %zu KB", log::largestBlock() / 1024);
+        }
+    }
 }
 
 } // namespace tz::jobs

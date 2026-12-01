@@ -19,6 +19,7 @@
 #include <ctime>
 #include <malloc.h>
 #include <map>
+#include <utility>
 #include <sys/stat.h>
 
 namespace tz::autopilot
@@ -36,6 +37,7 @@ constexpr const char* kReportPath = "/Themes/ThemezerNX/autopilot-report.txt";
 constexpr const char* kDownloadFolder = "/switch/.themezer-nx-autopilot";
 constexpr double kStatsSeconds = 5;
 constexpr double kStallMs = 1000; // a frame this long fails its step
+constexpr double kAsleepMs = 3000; // one longer is the console asleep
 
 struct Outcome
 {
@@ -146,8 +148,11 @@ void writeReport(bool finished)
         text += line;
     }
     text += allPassed ? "result: PASS\n" : "result: FAIL\n";
-    if (!files::write(kReportPath, {reinterpret_cast<const uint8_t*>(text.data()), text.size()}))
-        log::warn("autopilot: couldn't write %s", kReportPath);
+    static bool written = false;
+    if (auto saved = files::write(kReportPath, {reinterpret_cast<const uint8_t*>(text.data()), text.size()}); !saved)
+        log::warn("autopilot: couldn't write %s: %s", kReportPath, saved.error().message.c_str());
+    else if (!std::exchange(written, true))
+        log::info("autopilot: the report is %s, rewritten every %.0f s", kReportPath, kStatsSeconds);
 }
 
 void logStats()
@@ -268,8 +273,14 @@ void frame()
         return;
     // the frame that just ended
     const u64 now = armGetSystemTick();
-    const double ms = static_cast<double>(armTicksToNs(now - lastTick)) / 1e6;
+    double ms = static_cast<double>(armTicksToNs(now - lastTick)) / 1e6;
     lastTick = now;
+    // the console asleep (or the app out of focus) for this long, not a stall: the watchdog doesn't count it either
+    if (ms > kAsleepMs)
+    {
+        log::info("autopilot: a frame of %.0f ms: the console was asleep or the app out of focus, not counted", ms);
+        ms = 0;
+    }
     ++windowFrames;
     windowMs += ms;
     windowWorstMs = std::max(windowWorstMs, ms);

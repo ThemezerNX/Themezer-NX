@@ -184,7 +184,10 @@ size_t largestBlock()
     while (high - low > 64 * 1024)
     {
         const size_t middle = low + (high - low) / 2;
-        if (void* block = std::malloc(middle))
+        // volatile: a malloc freed straight away, unused, is one the compiler may leave out, and the answer was then
+        // always the ceiling
+        void* volatile block = std::malloc(middle);
+        if (block)
         {
             std::free(block);
             low = middle;

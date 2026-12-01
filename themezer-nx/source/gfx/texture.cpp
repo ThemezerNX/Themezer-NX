@@ -41,10 +41,13 @@ unsigned glError()
 }
 #endif
 
-// Textures of pictures let go of, kept to be filled again by the next picture of their size: a card's preview is
-// always 426x240, and making a new texture each time ran out of GPU room after a while of scrolling (GL error 0x505)
-// while the ones just freed weren't given back to it.
-constexpr size_t kSpares = 8;
+// Textures of pictures let go of, kept to be filled again by the next picture of their size. The GPU's buffers come
+// from the heap (mesa's nouveau_bo_new: memalign), so a texture made and freed for every card scrolled past left the
+// heap in pieces, and after a while a 426x240 one (GL error 0x505) or a full-screen one found no piece big enough with
+// most of it free. Kept, a card's preview (always 426x240) and the full screen's reuse theirs.
+constexpr size_t kSpares = 24;    // up to 640x360: the cards'
+constexpr size_t kBigSpares = 1;  // larger: the full screen's
+constexpr int kBigPixels = 640 * 360;
 std::vector<SDL_Texture*> spares;
 size_t liveTextures = 0;
 size_t liveBytes = 0;
@@ -101,7 +104,14 @@ Picture::~Picture()
     liveBytes -= static_cast<size_t>(width_) * height_ * 4;
     if (!texture_)
         return;
-    if (spares.size() < kSpares)
+    const bool big = width_ * height_ > kBigPixels;
+    const size_t kept = static_cast<size_t>(std::count_if(spares.begin(), spares.end(), [](SDL_Texture* spare) {
+        int w = 0, h = 0;
+        SDL_QueryTexture(spare, nullptr, nullptr, &w, &h);
+        return w * h > kBigPixels;
+    }));
+    const bool tiny = width_ * height_ < 128 * 128; // a placeholder's: cheap to make again, and of all sizes
+    if (!tiny && (big ? kept < kBigSpares : spares.size() - kept < kSpares))
         spares.push_back(texture_);
     else
         SDL_DestroyTexture(texture_);
@@ -146,6 +156,27 @@ std::shared_ptr<Picture> Picture::fromSurface(SDL_Surface* surface)
     }
     SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
     return std::shared_ptr<Picture>(new Picture(texture, width, height));
+}
+
+void logTextureCost()
+{
+#ifndef TZ_DESKTOP
+    // what a texture costs the heap, its GPU buffer included: the start of a log says whether the GPU's memory is the
+    // heap's (it is with this mesa) and how much a card's preview really takes
+    const auto cost = [](int w, int h) -> long {
+        SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ABGR8888);
+        if (!surface)
+            return -1;
+        const long before = mallinfo().uordblks;
+        SDL_Texture* texture = SDL_CreateTextureFromSurface(sdl(), surface);
+        const long after = mallinfo().uordblks;
+        SDL_DestroyTexture(texture);
+        SDL_FreeSurface(surface);
+        return texture ? after - before : -1;
+    };
+    log::info("Textures from the heap: 426x240 %ld KB, 32x18 %ld KB, 1280x720 %ld KB", cost(426, 240) / 1024,
+              cost(32, 18) / 1024, cost(1280, 720) / 1024);
+#endif
 }
 
 TextureStats textureStats()

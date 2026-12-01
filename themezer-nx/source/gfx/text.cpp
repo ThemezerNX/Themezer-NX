@@ -8,7 +8,9 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace tz::gfx
 {
@@ -238,21 +240,23 @@ size_t textLineCount()
 void beginTextFrame()
 {
     ++frame;
-    // a hard cap on their textures (fast scrolling left 800): those not drawn in the last two frames go
-    constexpr size_t kMaxLines = 200;
+    // a hard cap on their textures (fast scrolling left 800): over it, the least recently drawn go down to 150, never
+    // one drawn in the last two frames. Not all at once, which made and freed the GPU's buffers (heap memory) of the
+    // same lines over and over while scrolling.
+    constexpr size_t kMaxLines = 200, kKeptLines = 150;
     if (lines.size() > kMaxLines)
     {
-        for (auto it = lines.begin(); it != lines.end();)
+        std::vector<std::pair<uint64_t, std::string>> byAge;
+        byAge.reserve(lines.size());
+        for (const auto& [key, line] : lines)
+            if (frame - line.used > 2)
+                byAge.emplace_back(line.used, key);
+        std::sort(byAge.begin(), byAge.end());
+        for (size_t i = 0; i < byAge.size() && lines.size() > kKeptLines; ++i)
         {
-            if (frame - it->second.used > 2)
-            {
-                SDL_DestroyTexture(it->second.texture);
-                it = lines.erase(it);
-            }
-            else
-            {
-                ++it;
-            }
+            auto it = lines.find(byAge[i].second);
+            SDL_DestroyTexture(it->second.texture);
+            lines.erase(it);
         }
     }
     if (frame % 60 != 0)

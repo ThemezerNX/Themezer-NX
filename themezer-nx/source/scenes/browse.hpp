@@ -9,6 +9,7 @@
 #include "sys/jobs.hpp"
 #include "ui/grid_view.hpp"
 
+#include <deque>
 #include <string>
 #include <vector>
 
@@ -50,7 +51,9 @@ private:
     void drawFilters(float top);
 
     themezer::Query query_;
-    std::vector<themezer::Item> items_;
+    // a deque: a list a few thousand items long grows in pieces, not by copying all of it into one block (heap memory
+    // in pieces after a while had none for it)
+    std::deque<themezer::Item> items_;
     int pageCount_ = 1;
     int itemCount_ = 0;
     State state_ = State::NotLoaded;

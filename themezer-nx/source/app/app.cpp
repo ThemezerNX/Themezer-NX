@@ -6,6 +6,7 @@
 #include "gfx/draw.hpp"
 #include "gfx/renderer.hpp"
 #include "gfx/text.hpp"
+#include "gfx/texture.hpp"
 #include "domain/installed.hpp"
 #include "scenes/actions.hpp"
 #include "scenes/home.hpp"
@@ -24,6 +25,7 @@
 #include <SDL2/SDL.h>
 #include <switch.h>
 #include <fcntl.h>
+#include <new>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -119,6 +121,7 @@ int App::run(const char* self)
         return 1;
     }
     gfx::loadIcons();
+    gfx::logTextureCost();
 
     mkdir("/Themes", 0777);
     mkdir("/Themes/ThemezerNX", 0777);
@@ -200,41 +203,51 @@ int App::run(const char* self)
         last = now;
         session::frame();
 
-        // per-phase timings, logged when a frame is slow enough to stutter; the phase names a freeze in the journal
-        const Uint64 start = SDL_GetPerformanceCounter();
-        session::phase("posted work");
-        jobs::drain();
-        const Uint64 drained = SDL_GetPerformanceCounter();
-        session::phase("status");
-        updateStatus(dt);
-        const Uint64 statused = SDL_GetPerformanceCounter();
-        session::phase("input and scenes");
-        autopilot::frame();
-        if (autopilot::quitting())
-            quitting_ = true;
-        ui::Input input = reader.read(dt);
-        scenes_.update(input, dt);
-        ui::updateToasts(dt);
-        const Uint64 scened = SDL_GetPerformanceCounter();
-        session::phase("pictures");
-        scenes::images().tick();
-        const Uint64 updated = SDL_GetPerformanceCounter();
+        // No piece of the heap big enough for something (its free memory in pieces after a while of pictures): the
+        // frame is given up and said in the log, rather than the app ending on it.
+        try
+        {
+            // per-phase timings, logged when a frame is slow enough to stutter; the phase names a freeze in the journal
+            const Uint64 start = SDL_GetPerformanceCounter();
+            session::phase("posted work");
+            jobs::drain();
+            const Uint64 drained = SDL_GetPerformanceCounter();
+            session::phase("status");
+            updateStatus(dt);
+            const Uint64 statused = SDL_GetPerformanceCounter();
+            session::phase("input and scenes");
+            autopilot::frame();
+            if (autopilot::quitting())
+                quitting_ = true;
+            ui::Input input = reader.read(dt);
+            scenes_.update(input, dt);
+            ui::updateToasts(dt);
+            const Uint64 scened = SDL_GetPerformanceCounter();
+            session::phase("pictures");
+            scenes::images().tick();
+            const Uint64 updated = SDL_GetPerformanceCounter();
 
-        session::phase("draw");
-        gfx::beginFrame();
-        gfx::beginTextFrame();
-        scenes_.draw();
-        ui::drawToasts();
-        const Uint64 drawn = SDL_GetPerformanceCounter();
-        session::phase("slow-frame log");
-        if (const double ms = 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency());
-            !scenes::tookKeyboard() && static_cast<double>(drawn - start) * ms > 50)
-            log::info("Slow frame: %.0f ms (posted work %.0f, status %.0f, scenes %.0f, pictures %.0f, draw %.0f)",
-                        static_cast<double>(drawn - start) * ms, static_cast<double>(drained - start) * ms,
-                        static_cast<double>(statused - drained) * ms, static_cast<double>(scened - statused) * ms,
-                        static_cast<double>(updated - scened) * ms, static_cast<double>(drawn - updated) * ms);
-        session::phase("present");
-        gfx::endFrame();
+            session::phase("draw");
+            gfx::beginFrame();
+            gfx::beginTextFrame();
+            scenes_.draw();
+            ui::drawToasts();
+            const Uint64 drawn = SDL_GetPerformanceCounter();
+            session::phase("slow-frame log");
+            if (const double ms = 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency());
+                !scenes::tookKeyboard() && static_cast<double>(drawn - start) * ms > 50)
+                log::info("Slow frame: %.0f ms (posted work %.0f, status %.0f, scenes %.0f, pictures %.0f, draw %.0f)",
+                            static_cast<double>(drawn - start) * ms, static_cast<double>(drained - start) * ms,
+                            static_cast<double>(statused - drained) * ms, static_cast<double>(scened - statused) * ms,
+                            static_cast<double>(updated - scened) * ms, static_cast<double>(drawn - updated) * ms);
+            session::phase("present");
+            gfx::endFrame();
+        }
+        catch (const std::bad_alloc&)
+        {
+            log::error("Out of memory in a frame (%s); the heap's largest block %zu KB", session::currentPhase(),
+                       log::largestBlock() / 1024);
+        }
         session::phase("applet loop");
     }
 
