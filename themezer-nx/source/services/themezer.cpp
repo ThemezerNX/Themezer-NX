@@ -2,6 +2,7 @@
 
 #include "sys/log.hpp"
 #include "sys/files.hpp"
+#include "services/updates.hpp"
 #include "domain/names.hpp"
 #include "libs/cJSON.h"
 
@@ -444,11 +445,36 @@ std::optional<Error> downloadError(const net::Response& response)
     return response.ok() ? wrongAnswer() : connectionError(response);
 }
 
-std::expected<void, Error> save(const net::Response& response, const std::string& path)
+// A download into part, on the SD card as it comes, not in memory: a splash's few MB in one piece weren't always
+// there in album mode. Its answer, with the body only of an error.
+std::expected<net::Response, Error> fetchTo(const std::string& url, const std::string& part, const CancelToken& token,
+                                            net::Progress* progress)
 {
-    if (!makeFolders(path))
-        return std::unexpected(storageError(path));
-    return files::write(path, response.body);
+    if (!makeFolders(part))
+        return std::unexpected(storageError(part));
+    FILE* file = std::fopen(part.c_str(), "wb");
+    if (!file)
+        return std::unexpected(storageError(part));
+    net::Response response = net::download(url, file, &token, progress);
+    const int writeError = errno;
+    const bool closed = std::fclose(file) == 0;
+    if (response.fileFailed || (!closed && response.ok()))
+    {
+        unlink(part.c_str());
+        return std::unexpected(storageError(part, response.fileFailed ? writeError : errno));
+    }
+    if (auto error = downloadError(response))
+    {
+        unlink(part.c_str());
+        return std::unexpected(std::move(*error));
+    }
+    return response;
+}
+
+// The finished part in path's place.
+std::expected<void, Error> put(const std::string& part, const std::string& path)
+{
+    return updates::replace(part, path); // which lets go of part when it can't
 }
 
 } // namespace
@@ -456,28 +482,29 @@ std::expected<void, Error> save(const net::Response& response, const std::string
 std::expected<void, Error> download(const std::string& url, const std::string& path, const CancelToken& token,
                                     net::Progress* progress)
 {
-    const net::Response response = net::get(url, &token, progress);
-    if (auto error = downloadError(response))
-        return std::unexpected(std::move(*error));
-    return save(response, path);
+    auto fetched = fetchTo(url, path + ".part", token, progress);
+    if (!fetched)
+        return std::unexpected(fetched.error());
+    return put(path + ".part", path);
 }
 
 std::expected<std::string, Error> downloadInto(const std::string& url, const std::string& folder,
                                                const std::string& fallback, const CancelToken& token,
                                                net::Progress* progress)
 {
-    const net::Response response = net::get(url, &token, progress);
-    if (auto error = downloadError(response))
-        return std::unexpected(std::move(*error));
+    const std::string part = folder + "/" + fallback + ".part";
+    auto fetched = fetchTo(url, part, token, progress);
+    if (!fetched)
+        return std::unexpected(fetched.error());
     // the name Themezer gives it, as on its website (without an ID's letter); the one made here when it gives none, or
     // one of another kind
-    std::string name = names::plainId(names::fromDisposition(response.contentDisposition));
+    std::string name = names::plainId(names::fromDisposition(fetched->contentDisposition));
     const std::string extension = fallback.substr(fallback.rfind('.'));
     if (name.size() <= extension.size() || !name.ends_with(extension))
         name = fallback;
     const std::string path = folder + "/" + name;
-    if (auto saved = save(response, path); !saved)
-        return std::unexpected(saved.error());
+    if (auto put = themezer::put(part, path); !put)
+        return std::unexpected(put.error());
     return path;
 }
 

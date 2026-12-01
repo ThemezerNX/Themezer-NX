@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <string>
@@ -41,6 +42,9 @@ void info(const char* format, ...);
 void warn(const char* format, ...);
 void error(const char* format, ...);
 std::vector<std::string> tail();
+// The largest block the heap can give now, to 64 KB; 0 on the desktop. Its free memory can be in pieces too small
+// for a picture's or a file's: for the log of a failure, not for every frame.
+size_t largestBlock();
 // How long the writer has been on its current batch of lines (SD card, then nxlink), 0 when idle.
 int64_t writerBusyMs();
 std::vector<std::string> tailNow(); // best effort for a fatal handler: never wait for a logger holding the mutex

@@ -4,8 +4,12 @@
 #include "domain/names.hpp"
 #include "domain/outdated.hpp"
 #include "libs/cJSON.h"
+#include "sys/log.hpp"
 
 #include <SDL2/SDL_image.h>
+#ifndef TZ_DESKTOP
+#include <turbojpeg.h>
+#endif
 #include <zlib.h>
 #include <dirent.h>
 #include <sys/stat.h>
@@ -171,6 +175,52 @@ SDL_Surface* fit(SDL_Surface* surface, int maxWidth)
     return surface;
 }
 
+#ifndef TZ_DESKTOP
+// A JPEG decoded already shrunk by the largest of libjpeg-turbo's factors that leaves it no narrower than maxWidth,
+// in the pictures' format: a theme's 1280x720 screenshot took 2.7 MB for the decode and 3.6 MB more for its
+// conversion before it was shrunk to a card's, which album mode's heap, its free memory in pieces, didn't always have.
+SDL_Surface* decodeJpeg(const uint8_t* data, size_t size, int maxWidth, std::string& why)
+{
+    tjhandle decoder = tjInitDecompress();
+    if (!decoder)
+    {
+        why = "no JPEG decoder";
+        return nullptr;
+    }
+    int width = 0, height = 0, subsampling = 0, colorspace = 0;
+    SDL_Surface* surface = nullptr;
+    if (tjDecompressHeader3(decoder, data, static_cast<unsigned long>(size), &width, &height, &subsampling,
+                            &colorspace) != 0)
+        why = tjGetErrorStr2(decoder);
+    else
+    {
+        int count = 0;
+        const tjscalingfactor* factors = tjGetScalingFactors(&count);
+        tjscalingfactor best{1, 1};
+        for (int i = 0; i < count; ++i)
+        {
+            const tjscalingfactor f = factors[i];
+            if (TJSCALED(width, f) >= maxWidth && TJSCALED(width, f) < TJSCALED(width, best))
+                best = f;
+        }
+        const int w = TJSCALED(width, best), h = TJSCALED(height, best);
+        surface = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ABGR8888);
+        if (!surface)
+            why = "no memory for " + std::to_string(w) + "x" + std::to_string(h) + ", the largest block " +
+                  std::to_string(log::largestBlock() / 1024) + " KB";
+        else if (tjDecompress2(decoder, data, static_cast<unsigned long>(size),
+                               static_cast<unsigned char*>(surface->pixels), w, surface->pitch, h, TJPF_RGBA, 0) != 0)
+        {
+            why = tjGetErrorStr2(decoder);
+            SDL_FreeSurface(surface);
+            surface = nullptr;
+        }
+    }
+    tjDestroy(decoder);
+    return surface;
+}
+#endif
+
 // The splash turned a quarter round clockwise, from how it's stored for the screen to how the screen is held.
 SDL_Surface* turned(SDL_Surface* source)
 {
@@ -302,8 +352,16 @@ SDL_Surface* readPreview(const Entry& entry, int maxWidth)
             jpeg = archive::readFile(entry.path, "image.jpg", 8 * 1024 * 1024);
         if (!jpeg)
             return nullptr;
+#ifndef TZ_DESKTOP
+        std::string why;
+        if (SDL_Surface* shrunk = decodeJpeg(jpeg->data(), jpeg->size(), maxWidth, why))
+            return fit(shrunk, maxWidth);
+        log::warn("Preview of %.80s: %s", entry.path.c_str(), why.c_str());
+        return nullptr;
+#else
         SDL_RWops* rw = SDL_RWFromConstMem(jpeg->data(), static_cast<int>(jpeg->size()));
         surface = rw ? IMG_Load_RW(rw, 1) : nullptr;
+#endif
     }
     else
     {
@@ -329,7 +387,11 @@ SDL_Surface* readPreview(const Entry& entry, int maxWidth)
         }
     }
     if (!surface)
+    {
+        log::warn("Preview of %.80s: %s (the largest block %zu KB)", entry.path.c_str(), SDL_GetError(),
+                  log::largestBlock() / 1024);
         return nullptr;
+    }
     SDL_Surface* converted = SDL_ConvertSurfaceFormat(surface, SDL_PIXELFORMAT_ABGR8888, 0);
     SDL_FreeSurface(surface);
     return converted ? fit(converted, maxWidth) : nullptr;

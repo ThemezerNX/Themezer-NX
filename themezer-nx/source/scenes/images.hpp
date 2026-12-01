@@ -31,6 +31,9 @@ public:
     void makeRoom();
     // Pictures that didn't download, decode or become a texture so far.
     size_t failures() const { return failures_; }
+    // Pictures and placeholders kept with a texture: with the app's icons, what gfx counts as pictures.
+    size_t cachedPictures() const { return withTexture(pictures_); }
+    size_t cachedPlaceholders() const { return withTexture(placeholders_); }
     void clear();
 
 private:
@@ -48,6 +51,13 @@ private:
     std::unordered_map<std::string, Entry> placeholders_;
     // The hard caps, and all but what's on the screen when tight or while room is wanted.
     void keepCaps(float now, bool tight);
+    static size_t withTexture(const std::unordered_map<std::string, Entry>& map)
+    {
+        size_t count = 0;
+        for (const auto& [key, entry] : map)
+            count += entry.picture != nullptr;
+        return count;
+    }
     bool tight_ = false; // a texture failed: the next tick lets go of all it can
     float roomUntil_ = 0;
     size_t failures_ = 0;

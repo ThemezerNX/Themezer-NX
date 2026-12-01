@@ -129,7 +129,7 @@ std::shared_ptr<gfx::Picture> Images::load(const std::string& key, std::function
             const std::string safeKey = key.substr(0, key.find_first_of("?#"));
             if (!surface)
             {
-                log::warn("Picture %.80s: not downloaded or decoded", safeKey.c_str());
+                log::warn("Picture %.80s: not loaded (why is logged above)", safeKey.c_str());
                 ++images.failures_;
             }
             // room first: off-screen textures go before a new one is made (this entry, still requested, stays)

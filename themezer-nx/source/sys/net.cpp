@@ -170,12 +170,33 @@ struct Transfer
     Response* response;
     const CancelToken* token;
     Progress* progress;
+    CURL* easy = nullptr;
+    FILE* file = nullptr; // a download's
+    int toFile = -1;      // whether this answer's body goes to file: -1 until its first bytes
 };
 
 size_t write(char* data, size_t size, size_t count, void* user)
 {
     auto* transfer = static_cast<Transfer*>(user);
     const size_t length = size * count;
+    if (transfer->file && transfer->toFile < 0)
+    {
+        long status = 0;
+        char* type = nullptr;
+        curl_easy_getinfo(transfer->easy, CURLINFO_RESPONSE_CODE, &status);
+        curl_easy_getinfo(transfer->easy, CURLINFO_CONTENT_TYPE, &type);
+        transfer->toFile = status >= 200 && status < 300 && !(type && std::strstr(type, "json"));
+    }
+    if (transfer->file && transfer->toFile)
+    {
+        if (std::fwrite(data, 1, length, transfer->file) != length)
+        {
+            transfer->response->fileFailed = true;
+            return 0;
+        }
+        transfer->response->saved += length;
+        return length;
+    }
     try
     {
         transfer->response->body.insert(transfer->response->body.end(), data, data + length);
@@ -295,7 +316,7 @@ bool Response::tls() const
 }
 
 static Response request(const std::string& url, const CancelToken* token, Progress* progress, long timeoutSeconds,
-                        const char* sentHeader, const std::string* body = nullptr)
+                        const char* sentHeader, const std::string* body = nullptr, FILE* file = nullptr)
 {
     Response response;
     if (!threadEasy)
@@ -309,7 +330,7 @@ static Response request(const std::string& url, const CancelToken* token, Progre
     // the last request's options point into its finished stack frame; its connection stays open
     curl_easy_reset(easy);
     char error[CURL_ERROR_SIZE] = "";
-    Transfer transfer{&response, token, progress};
+    Transfer transfer{&response, token, progress, easy, file};
     curl_easy_setopt(easy, CURLOPT_URL, url.c_str());
     const bool verify = !verificationOff.load();
     curl_easy_setopt(easy, CURLOPT_SSL_VERIFYPEER, verify ? 1L : 0L);
@@ -351,6 +372,13 @@ static Response request(const std::string& url, const CancelToken* token, Progre
     const auto performAgain = [&] {
         response = Response{};
         error[0] = '\0';
+        if (file) // the last try's bytes go
+        {
+            std::fflush(file);
+            ftruncate(fileno(file), 0);
+            std::rewind(file);
+            transfer.toFile = -1;
+        }
         if (progress)
         {
             progress->received.store(0);
@@ -442,8 +470,9 @@ static Response request(const std::string& url, const CancelToken* token, Progre
     const std::string safeUrl = url.substr(0, url.find_first_of("?#"));
     if (!progress && (!body || response.ok()))
         return response; // previews and API browsing need no per-request line in the report ring: a failed POST does
-    log::info("%s %s: %d, HTTP %ld, %zu bytes, %ld new connections, verification %s",
-              body ? "POST" : "GET", safeUrl.c_str(), response.curlCode, response.status, response.body.size(),
+    log::info("%s %s: %d, HTTP %ld, %llu bytes, %ld new connections, verification %s",
+              body ? "POST" : "GET", safeUrl.c_str(), response.curlCode, response.status,
+              static_cast<unsigned long long>(response.body.size() + response.saved),
               connects, verify ? (retried ? "on, then off" : "on") : "off");
     return response;
 }
@@ -461,6 +490,20 @@ Response get(const std::string& url, const CancelToken* token, Progress* progres
     }
 #endif
     return request(url, token, progress, timeoutSeconds, sentHeader);
+}
+
+Response download(const std::string& url, FILE* file, const CancelToken* token, Progress* progress)
+{
+#ifdef TZ_DESKTOP
+    if (themezerDesktopOffline(url.c_str()))
+    {
+        Response response;
+        response.curlCode = CURLE_COULDNT_CONNECT;
+        response.error = "Desktop offline test";
+        return response;
+    }
+#endif
+    return request(url, token, progress, 0, nullptr, nullptr, file);
 }
 
 Response post(const std::string& url, const std::string& body, const char* contentType, const CancelToken* token,

@@ -6,6 +6,7 @@
 #include <condition_variable>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <ctime>
 #include <mutex>
 #include <thread>
@@ -174,6 +175,27 @@ std::vector<std::string> tail()
     std::lock_guard lock(mutex);
     return ring.tail();
 }
+size_t largestBlock()
+{
+#ifdef TZ_DESKTOP
+    return 0;
+#else
+    size_t low = 0, high = size_t{256} << 20;
+    while (high - low > 64 * 1024)
+    {
+        const size_t middle = low + (high - low) / 2;
+        if (void* block = std::malloc(middle))
+        {
+            std::free(block);
+            low = middle;
+        }
+        else
+            high = middle;
+    }
+    return low;
+#endif
+}
+
 int64_t writerBusyMs()
 {
     const int64_t started = batchStarted.load();

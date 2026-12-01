@@ -10,6 +10,7 @@
 #include <mbedtls/base64.h>
 #ifndef TZ_DESKTOP
 #include <malloc.h>
+#include <webp/decode.h>
 #endif
 
 #include <algorithm>
@@ -238,10 +239,60 @@ void Picture::drawCover(float x, float y, float w, float h, float radius, float 
     SDL_RenderGeometry(sdl(), texture_, vertices.data(), static_cast<int>(vertices.size()), nullptr, 0);
 }
 
+#ifndef TZ_DESKTOP
+namespace
+{
+// A WebP straight into one surface in the pictures' format, at full size, else at half: SDL_image made a surface of
+// its own and then a copy, and in album mode, its heap's free memory in pieces, a full-screen picture's 3.6 MB in one
+// piece wasn't always there. Half its pixels on the screen beat none. SDL's error says why when it fails.
+SDL_Surface* decodeWebp(const uint8_t* data, size_t size, int width, int height)
+{
+    for (int shrink = 1; shrink <= 2; shrink *= 2)
+    {
+        const int w = std::max(1, width / shrink), h = std::max(1, height / shrink);
+        SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ABGR8888);
+        if (!surface)
+        {
+            SDL_SetError("no memory for %dx%d, the largest block %zu KB", w, h, log::largestBlock() / 1024);
+            continue;
+        }
+        WebPDecoderConfig config;
+        WebPInitDecoderConfig(&config);
+        config.options.use_scaling = shrink > 1;
+        config.options.scaled_width = w;
+        config.options.scaled_height = h;
+        config.output.colorspace = MODE_RGBA; // R, G, B, A in memory: ABGR8888 on the Switch
+        config.output.is_external_memory = 1;
+        config.output.u.RGBA.rgba = static_cast<uint8_t*>(surface->pixels);
+        config.output.u.RGBA.stride = surface->pitch;
+        config.output.u.RGBA.size = static_cast<size_t>(surface->pitch) * h;
+        const VP8StatusCode status = WebPDecode(data, size, &config);
+        WebPFreeDecBuffer(&config.output);
+        if (status == VP8_STATUS_OK)
+        {
+            if (shrink > 1)
+                log::warn("Picture %dx%d decoded at half its size: no room for it whole", width, height);
+            return surface;
+        }
+        SDL_FreeSurface(surface);
+        SDL_SetError("WebP decoding failed (%d)", static_cast<int>(status));
+        if (status != VP8_STATUS_OUT_OF_MEMORY)
+            return nullptr;
+    }
+    return nullptr;
+}
+} // namespace
+#endif
+
 SDL_Surface* decodeImage(const void* data, size_t size)
 {
     if (!data || size == 0)
         return nullptr;
+#ifndef TZ_DESKTOP
+    WebPBitstreamFeatures features;
+    if (WebPGetFeatures(static_cast<const uint8_t*>(data), size, &features) == VP8_STATUS_OK && !features.has_animation)
+        return decodeWebp(static_cast<const uint8_t*>(data), size, features.width, features.height);
+#endif
     SDL_RWops* rw = SDL_RWFromConstMem(data, static_cast<int>(size));
     if (!rw)
         return nullptr;

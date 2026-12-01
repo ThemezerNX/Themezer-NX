@@ -74,6 +74,12 @@ size_t peakPictures = 0, peakBytes = 0, peakLines = 0;
 int downloading = 0;
 std::string downloadError;
 
+// A step's failures, each said once: one download's doesn't hide another's.
+void failStep(const std::string& why)
+{
+    stepFailure += (stepFailure.empty() ? "" : "; ") + why;
+}
+
 double secondsSince(u64 tick)
 {
     return static_cast<double>(armTicksToNs(armGetSystemTick() - tick)) / 1e9;
@@ -85,11 +91,11 @@ void endStep()
         return;
     const auto textures = gfx::textureStats().failures, pictures = scenes::images().failures();
     if (textures > stepTextures)
-        stepFailure = std::to_string(textures - stepTextures) + " textures not made";
-    else if (pictures > stepPictures)
-        stepFailure = std::to_string(pictures - stepPictures) + " pictures not loaded";
-    else if (stepWorstMs >= kStallMs && stepFailure.empty())
-        stepFailure = "a frame of " + std::to_string(static_cast<int>(stepWorstMs)) + " ms";
+        failStep(std::to_string(textures - stepTextures) + " textures not made");
+    if (pictures > stepPictures)
+        failStep(std::to_string(pictures - stepPictures) + " pictures not loaded");
+    if (stepWorstMs >= kStallMs)
+        failStep("a frame of " + std::to_string(static_cast<int>(stepWorstMs)) + " ms");
     auto [it, added] = outcomes.try_emplace(stepName);
     if (added)
         order.push_back(stepName);
@@ -117,7 +123,7 @@ void beginStep(std::string name)
 void writeReport(bool finished)
 {
     std::string text = "Themezer-NX autopilot report\nversion " APP_VERSION "\n";
-    char line[256];
+    char line[512];
     std::snprintf(line, sizeof(line), "status: %s after %.1f minutes, loop %d\n",
                   finished ? "finished" : "running (a stall watchdog trip or a crash stops it here)",
                   secondsSince(startTick) / 60, loops);
@@ -148,11 +154,14 @@ void logStats()
 {
     const auto textures = gfx::textureStats();
     const struct mallinfo heap = mallinfo();
-    log::info("autopilot: %d frames, average %.1f ms, worst %.0f ms; %zu pictures (%zu KB), %zu text lines, %zu spare; "
-              "heap %zu KB free; textures not made %zu, pictures not loaded %zu; watchdog %s",
+    log::info("autopilot: %d frames, average %.1f ms, worst %.0f ms; %zu pictures (%zu KB; %zu cached, %zu placeholders, "
+              "the rest icons), %zu text lines, %zu spare; heap %zu KB free, the largest block %zu KB; textures not "
+              "made %zu, pictures not loaded %zu; watchdog %s",
               windowFrames, windowFrames ? windowMs / windowFrames : 0.0, windowWorstMs, textures.pictures,
-              textures.bytes / 1024, gfx::textLineCount(), textures.spares, static_cast<size_t>(heap.fordblks) / 1024,
-              textures.failures, scenes::images().failures(), session::watchdogRunning() ? "running" : "off");
+              textures.bytes / 1024, scenes::images().cachedPictures(), scenes::images().cachedPlaceholders(),
+              gfx::textLineCount(), textures.spares, static_cast<size_t>(heap.fordblks) / 1024,
+              log::largestBlock() / 1024, textures.failures, scenes::images().failures(),
+              session::watchdogRunning() ? "running" : "off");
     windowFrames = 0;
     windowMs = windowWorstMs = 0;
 }
@@ -170,11 +179,16 @@ void startDownload(const std::string& kindName)
         std::string error;
         if (auto page = themezer::fetchPage(query, CancelToken{}); !page)
             error = page.error().message;
-        else if (page->items.empty() || page->items[0].downloadUrl.empty())
+        // a pack isn't one file: the app downloads its themes, so the autopilot downloads its first
+        else if (const themezer::Item* first = page->items.empty() ? nullptr
+                                               : query.kind == themezer::Kind::Packs && !page->items[0].themes.empty()
+                                                   ? &page->items[0].themes[0]
+                                                   : &page->items[0];
+                 !first || first->downloadUrl.empty())
             error = "nothing to download";
         else
         {
-            const themezer::Item& item = page->items[0];
+            const themezer::Item& item = *first;
             mkdir(kDownloadFolder, 0777);
             const std::string path = std::string(kDownloadFolder) + "/" + kindName + "-" + item.id;
             if (auto saved = themezer::download(item.downloadUrl, path, CancelToken{}, nullptr); !saved)
@@ -290,7 +304,7 @@ void frame()
         if (downloading == 1)
             return;
         if (downloading == 3)
-            stepFailure = "download " + step.text + ": " + downloadError;
+            failStep("download " + step.text + ": " + downloadError);
         downloading = 0;
         ++current;
         return;
