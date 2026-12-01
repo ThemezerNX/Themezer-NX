@@ -23,6 +23,13 @@ std::deque<std::string> pending;
 std::thread writer;
 bool stopping = false;
 std::atomic<void (*)()> listener{nullptr};
+std::atomic<int64_t> batchStarted{0}; // when the writer began its current batch, steady ms; 0 when idle
+
+int64_t steadyMs()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 
 void write(char level, const char* format, va_list args)
 {
@@ -98,6 +105,7 @@ void init()
             auto lines = std::move(pending);
             pending.clear();
             lock.unlock();
+            batchStarted = steadyMs();
             for (const auto& line : lines)
             {
                 if (file && bytes + line.size() + 1 > 512 * 1024 - 80)
@@ -119,6 +127,7 @@ void init()
                 if (std::puts(line.c_str()) < 0)
                     std::clearerr(stdout);
             }
+            batchStarted = 0;
         }
         if (file)
             std::fclose(file);
@@ -165,6 +174,12 @@ std::vector<std::string> tail()
     std::lock_guard lock(mutex);
     return ring.tail();
 }
+int64_t writerBusyMs()
+{
+    const int64_t started = batchStarted.load();
+    return started ? steadyMs() - started : 0;
+}
+
 std::vector<std::string> tailNow()
 {
     std::unique_lock lock(mutex, std::try_to_lock);

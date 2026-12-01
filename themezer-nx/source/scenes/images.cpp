@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <mutex>
+#include <utility>
 #include <vector>
 
 namespace tz::scenes
@@ -60,7 +61,18 @@ std::shared_ptr<gfx::Picture> Images::get(const std::string& url)
         return nullptr;
     return load(url, [url] {
         net::Response response = net::get(url, nullptr, nullptr, 30);
-        return response.ok() ? gfx::decodeImage(response.body.data(), response.body.size()) : nullptr;
+        const std::string safeUrl = url.substr(0, url.find_first_of("?#"));
+        if (!response.ok())
+        {
+            log::warn("Picture %.80s: curl %d, HTTP %ld: %s", safeUrl.c_str(), response.curlCode, response.status,
+                      response.error.c_str());
+            return static_cast<SDL_Surface*>(nullptr);
+        }
+        SDL_Surface* surface = gfx::decodeImage(response.body.data(), response.body.size());
+        if (!surface)
+            log::warn("Picture %.80s: %zu bytes of %s didn't decode", safeUrl.c_str(), response.body.size(),
+                      response.contentType.c_str());
+        return surface;
     });
 }
 
@@ -106,7 +118,10 @@ std::shared_ptr<gfx::Picture> Images::load(const std::string& key, std::function
             it->second.picture = gfx::Picture::fromSurface(surface);
             // no texture is a failure too, tried again later, not downloaded again the next frame
             if (surface && !it->second.picture)
+            {
                 log::warn("Picture %.80s: no texture", safeKey.c_str());
+                images.tight_ = true;
+            }
             it->second.failed = !it->second.picture;
             it->second.failedAt = gfx::time();
         });
@@ -126,10 +141,15 @@ std::shared_ptr<gfx::Picture> Images::placeholder(const std::string& thumbHash)
         return nullptr;
     Entry& entry = placeholders_[thumbHash];
     entry.used = gfx::time();
+    // one that didn't come (no texture: the GPU was full) is tried again a while later, as pictures are
+    if (entry.failed && entry.used - entry.failedAt > 10)
+        entry.failed = false;
     if (!entry.picture && !entry.failed)
     {
         entry.picture = gfx::Picture::fromSurface(gfx::thumbHashSurface(thumbHash));
         entry.failed = !entry.picture;
+        entry.failedAt = entry.used;
+        tight_ = tight_ || entry.failed;
     }
     return entry.picture;
 }
@@ -137,9 +157,11 @@ std::shared_ptr<gfx::Picture> Images::placeholder(const std::string& thumbHash)
 void Images::tick()
 {
     const float now = gfx::time();
-    if (now - lastSweep_ < 1)
+    if (now - lastSweep_ < 1 && !tight_)
         return;
     lastSweep_ = now;
+    // a texture didn't fit on the GPU: let go of every picture off the screen, so the retry has room
+    const bool tight = std::exchange(tight_, false);
     const auto bytes = [](const Entry& entry) {
         return entry.picture ? static_cast<size_t>(entry.picture->width()) * entry.picture->height() * 4 : 0;
     };
@@ -164,8 +186,9 @@ void Images::tick()
             map.erase(it);
         }
     };
-    sweep(pictures_, appletGetAppletType() == AppletType_LibraryApplet ? kKeepBytesApplet : kKeepBytes, SIZE_MAX);
-    sweep(placeholders_, SIZE_MAX, kKeepPlaceholders);
+    sweep(pictures_, tight ? 0 : appletGetAppletType() == AppletType_LibraryApplet ? kKeepBytesApplet : kKeepBytes,
+          SIZE_MAX);
+    sweep(placeholders_, SIZE_MAX, tight ? 0 : kKeepPlaceholders);
 }
 
 void Images::clear()

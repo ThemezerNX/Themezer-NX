@@ -2,6 +2,7 @@
 
 #include "gfx/renderer.hpp"
 #include "libs/thumbhash.h"
+#include "sys/log.hpp"
 
 #include <SDL2/SDL_image.h>
 #include <mbedtls/base64.h>
@@ -18,6 +19,20 @@ namespace tz::gfx
 namespace
 {
 constexpr int kCornerSegments = 10;
+
+#ifndef TZ_DESKTOP
+// SDL's GLES2 renderer checks GL errors only in a debug context: a texture the GPU had no room for came back as a
+// blank one, and its card showed neither its picture nor its placeholder.
+unsigned glError()
+{
+    using GetError = unsigned (*)();
+    static const auto getError = reinterpret_cast<GetError>(SDL_GL_GetProcAddress("glGetError"));
+    unsigned first = 0;
+    for (unsigned error; getError && (error = getError()) != 0;) // GL keeps one flag per kind of error
+        first = first ? first : error;
+    return first;
+}
+#endif
 } // namespace
 
 Picture::Picture(SDL_Texture* texture, int width, int height) : texture_(texture), width_(width), height_(height) {}
@@ -32,12 +47,29 @@ std::shared_ptr<Picture> Picture::fromSurface(SDL_Surface* surface)
 {
     if (!surface)
         return nullptr;
-    SDL_Texture* texture = SDL_CreateTextureFromSurface(sdl(), surface);
     const int width = surface->w;
     const int height = surface->h;
+#ifndef TZ_DESKTOP
+    if (const unsigned earlier = glError())
+        log::warn("GL error 0x%x before making a %dx%d texture", earlier, width, height);
+#endif
+    SDL_Texture* texture = width > 0 && height > 0 ? SDL_CreateTextureFromSurface(sdl(), surface) : nullptr;
     SDL_FreeSurface(surface);
-    if (!texture)
+#ifndef TZ_DESKTOP
+    if (const unsigned error = texture ? glError() : 0)
+    {
+        log::warn("Texture %dx%d: GL error 0x%x (%llu bytes available)", width, height, error,
+                  static_cast<unsigned long long>(log::memory().available));
+        SDL_DestroyTexture(texture);
         return nullptr;
+    }
+#endif
+    if (!texture)
+    {
+        log::warn("Texture %dx%d: %s (%llu bytes available)", width, height, SDL_GetError(),
+                  static_cast<unsigned long long>(log::memory().available));
+        return nullptr;
+    }
     SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
     return std::shared_ptr<Picture>(new Picture(texture, width, height));
 }

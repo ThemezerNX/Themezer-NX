@@ -490,3 +490,21 @@ void release()
 }
 
 } // namespace tz::net
+
+#ifndef TZ_DESKTOP
+#include <poll.h>
+
+// curl waits with poll(NULL, 0, ms) while devkitPro's libnx TLS backend gives it no socket to watch during a
+// handshake, and libnx's poll fails that at once (EFAULT): every worker spun on the ssl service through each
+// handshake. Linked with --wrap=poll: such a wait sleeps, briefly, so the handshake still moves on quickly.
+extern "C" int __real_poll(pollfd* fds, nfds_t count, int timeout);
+extern "C" int __wrap_poll(pollfd* fds, nfds_t count, int timeout)
+{
+    if (count == 0)
+    {
+        svcSleepThread(static_cast<s64>(timeout < 0 || timeout > 10 ? 10 : timeout < 1 ? 1 : timeout) * 1000000);
+        return 0;
+    }
+    return __real_poll(fds, count, timeout);
+}
+#endif

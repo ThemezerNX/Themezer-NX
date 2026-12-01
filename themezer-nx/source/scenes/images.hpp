@@ -40,6 +40,7 @@ private:
     };
     std::unordered_map<std::string, Entry> pictures_;
     std::unordered_map<std::string, Entry> placeholders_;
+    bool tight_ = false; // a texture failed: the next tick lets go of all it can
     float lastSweep_ = 0;
 };
 

@@ -41,5 +41,7 @@ void info(const char* format, ...);
 void warn(const char* format, ...);
 void error(const char* format, ...);
 std::vector<std::string> tail();
+// How long the writer has been on its current batch of lines (SD card, then nxlink), 0 when idle.
+int64_t writerBusyMs();
 std::vector<std::string> tailNow(); // best effort for a fatal handler: never wait for a logger holding the mutex
 } // namespace tz::log

@@ -11,6 +11,7 @@
 #include <ctime>
 #include <dirent.h>
 #include <mutex>
+#include <string_view>
 #include <thread>
 #include <cstdlib>
 #include <sys/stat.h>
@@ -71,11 +72,20 @@ void removeJournal()
     unlink((std::string(kPath) + ".part").c_str());
 }
 
+std::atomic<uint64_t> snapshotStarted{0}; // nowMs() when the current snapshot began, 0 between them
+
+struct Busy
+{
+    Busy() { snapshotStarted = nowMs(); }
+    ~Busy() { snapshotStarted = 0; }
+};
+
 void snapshot()
 {
     std::lock_guard lock(writeMutex);
     if (!active)
         return;
+    const Busy busy;
     Snapshot next = base;
     const auto memory = log::memory();
     next.report.memoryUsed = memory.used;
@@ -161,7 +171,7 @@ void run(void*)
 // lock, file or socket, so whatever holds up the main loop (and the journal's writer) can't hold it up too.
 void watch(void*)
 {
-    constexpr uint64_t kFrozenMs = 20000;
+    constexpr uint64_t kFrozenMs = 20000, kStuckMs = 30000;
     uint64_t previous = nowMs();
     while (!stopping)
     {
@@ -169,12 +179,21 @@ void watch(void*)
         const auto now = nowMs(), last = lastFrame.load();
         if (now - previous > 3000) // the console slept: the gap is not a freeze
             lastFrame = now;
-        else if (foreground && held == 0 && !exitRequested && last && now > last && now - last > kFrozenMs)
+        else
         {
+            // the main loop stalled, or the journal's or the log's writer is stuck mid-write (crashfix5 froze with
+            // both writers stopped and no stall the watchdog could see)
+            const auto snapshotAt = snapshotStarted.load();
+            const bool frozen = foreground && held == 0 && !exitRequested && last && now > last && now - last > kFrozenMs;
+            const bool writerStuck = (snapshotAt && now > snapshotAt && now - snapshotAt > kStuckMs) ||
+                                     log::writerBusyMs() > static_cast<int64_t>(kStuckMs);
+            if (frozen || writerStuck)
+            {
 #ifndef TZ_DESKTOP
-            // a deliberate data abort: Atmosphere's crash report lists every thread's registers and stack
-            *static_cast<volatile uint64_t*>(nullptr) = now - last;
+                // a deliberate data abort: Atmosphere's crash report lists every thread's registers and stack
+                *static_cast<volatile uint64_t*>(nullptr) = now - last;
 #endif
+            }
         }
         previous = now;
     }
@@ -282,12 +301,33 @@ void begin()
     }
     started = true;
     exitRequested = false;
-    // Above the writer: it must run while every other thread of the app waits.
-    watching = R_SUCCEEDED(threadCreate(&watchdog, watch, nullptr, nullptr, 0x4000, 0x2a, -2));
-    if (watching && R_FAILED(threadStart(&watchdog)))
+    // Above the writer: it must run while every other thread of the app waits. A development build (version with
+    // "-dev") only: a release never faults on purpose.
+    if (std::string_view(APP_VERSION).find("-dev") != std::string_view::npos)
     {
-        threadClose(&watchdog);
-        watching = false;
+        // the highest priority the process may use, on a core other than the main loop's when it may use one
+        int priority = 0x2a, core = -2;
+#ifndef TZ_DESKTOP
+        u64 cores = 0, priorities = 0;
+        if (R_SUCCEEDED(svcGetInfo(&priorities, InfoType_PriorityMask, CUR_PROCESS_HANDLE, 0)) && priorities)
+            priority = __builtin_ctzll(priorities);
+        const u32 mainCore = svcGetCurrentProcessorNumber();
+        if (R_SUCCEEDED(svcGetInfo(&cores, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0)))
+            for (int i = 0; i < 4 && core < 0; ++i)
+                if ((cores >> i & 1) && static_cast<u32>(i) != mainCore)
+                    core = i;
+#endif
+        const Result created = threadCreate(&watchdog, watch, nullptr, nullptr, 0x4000, priority, core);
+        watching = R_SUCCEEDED(created);
+        if (watching && R_FAILED(threadStart(&watchdog)))
+        {
+            threadClose(&watchdog);
+            watching = false;
+        }
+        if (watching)
+            log::info("Watchdog: priority 0x%x, core %d", priority, core);
+        else
+            log::warn("Watchdog: not started (0x%x), priority 0x%x, core %d", created, priority, core);
     }
     exitLocked = R_SUCCEEDED(appletLockExit());
     appletHook(&hook, onApplet, nullptr);
