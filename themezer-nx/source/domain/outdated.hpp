@@ -18,9 +18,11 @@
 namespace tz::outdated
 {
 
-// Items in a request, each asked in a field of its own. The API allows a cost of 43000 and an item costs 240, so 179 at
-// most (180 are refused); 100 leave room for a dearer answer.
-constexpr size_t kBatch = 100;
+// Items in a request, each asked in a field of its own. The API estimates a cost before it runs a request and allows
+// 43000. A field costs 460, whatever the answer holds: its list counts as 10 items, and a pack's themes as 10 more in each
+// of those. So 93 at most (94 are refused, as 100 were); 50 is 23000, room for a dearer answer. Measured with the API's
+// own measureDocument (apps/api/src/common/graphql/query-limits.ts) on its current schema.
+constexpr size_t kBatch = 50;
 
 // An ID in capitals, as Themezer gives it: "1e93d" is "1E93D".
 std::string canonical(std::string_view id);

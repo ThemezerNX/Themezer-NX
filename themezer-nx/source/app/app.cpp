@@ -219,6 +219,7 @@ int App::run(const char* self)
         gfx::endFrame();
     }
 
+    log::info("Themezer-NX closing"); // with "done" after it, a log that ends between them says where the exit stopped
     // Intentional shutdown may wait for workers or an installer handoff; that wait is not a foreground freeze.
     session::holdWatch(true);
     const char* installer = installs::installerPath();
