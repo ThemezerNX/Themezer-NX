@@ -119,6 +119,11 @@ int main()
     assert(tz::names::themeFile("Midnight Home", "seed-owner", 0, "Minimal Home by seed-admin", "T1") ==
            "Midnight Home by seed-owner (Home Menu, Minimal Home by seed-admin) (Themezer-T1).nxtheme");
     assert(tz::names::splashFile("cat", "me", "1EB6B") == "cat by me (Themezer-1EB6B).bmp");
+    // the characters the server's sanitizeFilenameSegment drops (\ ~ # * { } / : < > ? | "), with its outputs for these
+    assert(tz::names::safe("Fire ~ Ice #1 {Remix} by *me*") == "Fire Ice 1 Remix by me");
+    assert(tz::names::safe("a\\b/c:d<e>f?g|h\"i") == "abcdefghi");
+    assert(tz::names::safe("~#{}").empty());
+    assert(tz::names::safe("Caf\u00e9 ~ d\u00e9j\u00e0 #2") == "Caf\u00e9 d\u00e9j\u00e0 2");
 
     // One provenance reader, independent of case and copy suffixes; the last real tag wins.
     const auto last = tz::names::idInFileName("Old (Themezer-TABC) by me (tHeMeZeR-tDeF) (2).nxtheme");

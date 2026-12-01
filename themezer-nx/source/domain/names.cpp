@@ -254,7 +254,7 @@ std::string safe(std::string_view name)
             space = true;
             continue;
         }
-        if (std::string_view("\\/:*?\"<>|").find(c) != std::string_view::npos)
+        if (std::string_view("\\~#*{}/:?\"<>|").find(c) != std::string_view::npos)
             continue;
         out += c;
         space = false;
