@@ -175,6 +175,28 @@ SDL_Surface* fit(SDL_Surface* surface, int maxWidth)
     return surface;
 }
 
+// The middle of surface at the shape of width x height, stretched to exactly that; takes the surface.
+SDL_Surface* covered(SDL_Surface* surface, int width, int height)
+{
+    if (!surface || (surface->w == width && surface->h == height))
+        return surface;
+    SDL_Rect from{0, 0, surface->w, surface->h};
+    if (int64_t{surface->w} * height > int64_t{surface->h} * width)
+        from.w = std::max(1, static_cast<int>(int64_t{surface->h} * width / height));
+    else
+        from.h = std::max(1, static_cast<int>(int64_t{surface->w} * height / width));
+    from.x = (surface->w - from.w) / 2;
+    from.y = (surface->h - from.h) / 2;
+    SDL_Surface* out = SDL_CreateRGBSurfaceWithFormat(0, width, height, 32, surface->format->format);
+    if (out && SDL_SoftStretchLinear(surface, &from, out, nullptr) != 0)
+    {
+        SDL_FreeSurface(out);
+        out = nullptr;
+    }
+    SDL_FreeSurface(surface);
+    return out;
+}
+
 #ifndef TZ_DESKTOP
 // A JPEG decoded already shrunk by the largest of libjpeg-turbo's factors that leaves it no narrower than maxWidth,
 // in the pictures' format: a theme's 1280x720 screenshot took 2.7 MB for the decode and 3.6 MB more for its
@@ -341,8 +363,9 @@ std::optional<int64_t> builtAt(const std::string& path)
     return outdated::millisOfId(idText(path));
 }
 
-SDL_Surface* readPreview(const Entry& entry, int maxWidth)
+SDL_Surface* readPreview(const Entry& entry, int maxWidth, bool cover)
 {
+    const auto done = [&](SDL_Surface* fitted) { return cover ? covered(fitted, maxWidth, maxWidth * 9 / 16) : fitted; };
     SDL_Surface* surface = nullptr;
     if (entry.kind == Kind::Theme)
     {
@@ -355,7 +378,7 @@ SDL_Surface* readPreview(const Entry& entry, int maxWidth)
 #ifndef TZ_DESKTOP
         std::string why;
         if (SDL_Surface* shrunk = decodeJpeg(jpeg->data(), jpeg->size(), maxWidth, why))
-            return fit(shrunk, maxWidth);
+            return done(fit(shrunk, maxWidth));
         log::warn("Preview of %.80s: %s", entry.path.c_str(), why.c_str());
         return nullptr;
 #else
@@ -394,7 +417,7 @@ SDL_Surface* readPreview(const Entry& entry, int maxWidth)
     }
     SDL_Surface* converted = SDL_ConvertSurfaceFormat(surface, SDL_PIXELFORMAT_ABGR8888, 0);
     SDL_FreeSurface(surface);
-    return converted ? fit(converted, maxWidth) : nullptr;
+    return converted ? done(fit(converted, maxWidth)) : nullptr;
 }
 
 std::string fingerprint(const std::string& path)

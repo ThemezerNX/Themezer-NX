@@ -29,8 +29,7 @@ using page::kGap;
 using page::kGridTop;
 using page::kSide;
 
-// thumbnails of what's on the SD card, as wide as a card shows them
-constexpr int kThumbWidth = 480;
+constexpr int kThumbWidth = card::kPictureWidth;
 
 void layOut(ui::GridView& grid)
 {

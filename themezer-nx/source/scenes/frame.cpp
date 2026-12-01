@@ -574,12 +574,12 @@ void draw(const themezer::Item& item, float x, float y, float w, float h, bool s
 
 } // namespace card
 
-std::shared_ptr<Picture> localPicture(const library::Entry& entry, int width)
+std::shared_ptr<Picture> localPicture(const library::Entry& entry, int width, bool cover)
 {
     // by path, size and time, so a file replaced by another isn't shown as the old one: a splash's update is as big
-    const std::string key = "sd:" + std::to_string(width) + ":" + std::to_string(entry.size) + ":" +
-                            std::to_string(entry.modified) + ":" + entry.path;
-    return images().load(key, [entry, width] { return library::readPreview(entry, width); });
+    const std::string key = std::string(cover ? "sd-cover:" : "sd:") + std::to_string(width) + ":" +
+                            std::to_string(entry.size) + ":" + std::to_string(entry.modified) + ":" + entry.path;
+    return images().load(key, [entry, width, cover] { return library::readPreview(entry, width, cover); });
 }
 
 std::shared_ptr<Picture> localBackdrop(const library::Entry& entry)

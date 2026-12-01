@@ -28,8 +28,8 @@ constexpr float kTop = metric::kTopBarHeight + 16;
 constexpr float kGridX = kSide + kColumnW + 40;
 constexpr int kColumns = 2;
 constexpr float kGap = 22;
-// as wide as the SD card's pages ask for theirs, to share them
-constexpr int kThumbWidth = 480;
+// the cards' size, as the SD card's pages ask for theirs, to share them
+constexpr int kThumbWidth = card::kPictureWidth;
 } // namespace
 
 LocalPackScene::LocalPackScene(std::string dir, std::vector<ui::Crumb> trail)

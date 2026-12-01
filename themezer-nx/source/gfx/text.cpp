@@ -10,6 +10,7 @@
 #include <map>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace tz::gfx
@@ -41,6 +42,58 @@ struct Line
 };
 
 std::unordered_map<std::string, Line> lines;
+// Textures of lines let go of, kept for the next line of their size: lines come and go all the time while scrolling,
+// and each texture's GPU buffer is a piece of the heap, so textures of every width made and freed left it in pieces
+// (with 60 MB free, no 480x270 picture found room). A line's texture is its width and height rounded up to these
+// steps, and only its own part of it is drawn.
+constexpr int kTextureStepW = 64, kTextureStepH = 8;
+constexpr size_t kSpareLineTextures = 48;
+std::vector<SDL_Texture*> spareLineTextures;
+
+void letGo(SDL_Texture* texture)
+{
+    if (spareLineTextures.size() < kSpareLineTextures)
+        spareLineTextures.push_back(texture);
+    else
+        SDL_DestroyTexture(texture);
+}
+
+// A texture for a line of width by height, with the line in its top left and the rest clear; nullptr when none.
+SDL_Texture* lineTexture(SDL_Surface* line)
+{
+    const int width = (line->w + kTextureStepW - 1) / kTextureStepW * kTextureStepW;
+    const int height = (line->h + kTextureStepH - 1) / kTextureStepH * kTextureStepH;
+    // cleared around the line, so nothing of the last one shows at its edge when it's drawn between whole pixels
+    SDL_Surface* padded = SDL_CreateRGBSurfaceWithFormat(0, width, height, 32, SDL_PIXELFORMAT_ABGR8888);
+    if (!padded)
+        return nullptr;
+    SDL_SetSurfaceBlendMode(line, SDL_BLENDMODE_NONE);
+    SDL_BlitSurface(line, nullptr, padded, nullptr);
+    SDL_Texture* texture = nullptr;
+    for (auto it = spareLineTextures.begin(); it != spareLineTextures.end(); ++it)
+    {
+        int w = 0, h = 0;
+        if (SDL_QueryTexture(*it, nullptr, nullptr, &w, &h) == 0 && w == width && h == height)
+        {
+            texture = *it;
+            spareLineTextures.erase(it);
+            break;
+        }
+    }
+    if (!texture)
+    {
+        texture = SDL_CreateTexture(sdl(), SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, width, height);
+        if (texture)
+            SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+    }
+    if (texture && SDL_UpdateTexture(texture, nullptr, padded->pixels, padded->pitch) != 0)
+    {
+        SDL_DestroyTexture(texture);
+        texture = nullptr;
+    }
+    SDL_FreeSurface(padded);
+    return texture;
+}
 std::unordered_map<std::string, float> widths;
 uint64_t frame = 0;
 
@@ -204,7 +257,7 @@ const Line* render(std::string_view text, int size)
     }
 
     Line line;
-    line.texture = SDL_CreateTextureFromSurface(sdl(), combined);
+    line.texture = lineTexture(combined);
     line.width = combined->w;
     line.height = combined->h;
     line.top = standardAscent - (pieces.size() == 1 ? pieces[0].ascent : ascent);
@@ -212,7 +265,6 @@ const Line* render(std::string_view text, int size)
     SDL_FreeSurface(combined);
     if (!line.texture)
         return nullptr;
-    SDL_SetTextureBlendMode(line.texture, SDL_BLENDMODE_BLEND);
     return &lines.emplace(std::move(key), line).first->second;
 }
 
@@ -233,6 +285,8 @@ void exitText()
     for (auto& [key, line] : lines)
         SDL_DestroyTexture(line.texture);
     lines.clear();
+    for (SDL_Texture* texture : std::exchange(spareLineTextures, {}))
+        SDL_DestroyTexture(texture);
     widths.clear();
     for (auto& sizes : fonts)
     {
@@ -266,7 +320,7 @@ void beginTextFrame()
         for (size_t i = 0; i < byAge.size() && lines.size() > kKeptLines; ++i)
         {
             auto it = lines.find(byAge[i].second);
-            SDL_DestroyTexture(it->second.texture);
+            letGo(it->second.texture);
             lines.erase(it);
         }
     }
@@ -277,7 +331,7 @@ void beginTextFrame()
     {
         if (frame - it->second.used > 120)
         {
-            SDL_DestroyTexture(it->second.texture);
+            letGo(it->second.texture);
             it = lines.erase(it);
         }
         else
@@ -345,7 +399,8 @@ float drawText(std::string_view text, float x, float y, float size, Color color,
     SDL_SetTextureAlphaMod(line->texture, alpha(color));
     const SDL_FRect dst{std::round(x) + offsetX(), std::round(y) + line->top + offsetY(), width,
                         static_cast<float>(line->height)};
-    SDL_RenderCopyF(sdl(), line->texture, nullptr, &dst);
+    const SDL_Rect source{0, 0, line->width, line->height}; // the line's part of its texture
+    SDL_RenderCopyF(sdl(), line->texture, &source, &dst);
     return width;
 }
 

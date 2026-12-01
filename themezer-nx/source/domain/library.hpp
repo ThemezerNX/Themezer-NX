@@ -51,9 +51,11 @@ bool readInfo(Entry& entry);
 // When Themezer built an .nxtheme, in Unix milliseconds: the end of the Id in its info.json ("Themezer:<ID>:<ms>").
 // Nothing for a file that isn't a zip (Themezer's are), has no such Id, or can't be read. Blocks: for a worker.
 std::optional<int64_t> builtAt(const std::string& path);
-// The picture: a theme's background, or the splash turned to lie as the screen shows it, no wider than maxWidth. Any
-// thread. nullptr when there's none.
-SDL_Surface* readPreview(const Entry& entry, int maxWidth);
+// The picture: a theme's background, or the splash turned to lie as the screen shows it, no wider than maxWidth. With
+// cover, exactly maxWidth by maxWidth * 9 / 16, cut at the middle as a 16:9 box shows it: every picture of a size
+// then reuses the same textures (gfx/texture's spares) instead of making ones of its own size. Any thread. nullptr
+// when there's none.
+SDL_Surface* readPreview(const Entry& entry, int maxWidth, bool cover = false);
 bool remove(const Entry& entry);
 
 // A file's size and the CRC-32 of its start, which tell files apart without reading them whole; empty when it isn't

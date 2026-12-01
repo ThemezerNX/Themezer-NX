@@ -96,6 +96,9 @@ bool hasUpdate(const local::Pack& pack);
 namespace card
 {
 constexpr float kTextHeight = 72; // under the preview
+// The width of a preview picture: Themezer's thumbnails are 426x240, and the SD card's are made so too, so all share
+// the reused textures of that size. A card draws its preview at most 380 wide.
+constexpr int kPictureWidth = 426;
 struct Content
 {
     std::string name;
@@ -117,7 +120,8 @@ void overlay(const std::string& chip, Badge badge, float x, float y, float w, fl
 } // namespace card
 
 // A file's picture from the SD card, no wider than width, read on the images worker; nullptr until it's in.
-std::shared_ptr<gfx::Picture> localPicture(const library::Entry& entry, int width);
+// cover: cut to 16:9 at exactly width, for a box drawn with drawCover; its texture is then reused (library::readPreview).
+std::shared_ptr<gfx::Picture> localPicture(const library::Entry& entry, int width, bool cover = true);
 // Its ThumbHash's picture, for the backdrop, as the website's pictures have.
 std::shared_ptr<gfx::Picture> localBackdrop(const library::Entry& entry);
 

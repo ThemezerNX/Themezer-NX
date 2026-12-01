@@ -724,7 +724,7 @@ void showOnThemezer(const std::string& id, std::optional<themezer::Kind> localKi
 
 void viewLocal(const library::Entry& entry)
 {
-    scenes().emplace<PictureScene>([entry] { return localPicture(entry, static_cast<int>(metric::kWidth)); });
+    scenes().emplace<PictureScene>([entry] { return localPicture(entry, static_cast<int>(metric::kWidth), false); });
 }
 
 void deleteLocal(const library::Entry& entry)
