@@ -75,7 +75,7 @@
   "Keep them": "残す",
   "Replace": "置き換える",
   "Downloading NXThemes Installer": "NXThemes Installerをダウンロード中",
-  "What came wasn't NXThemes Installer. Try again later.": "NXThemes Installerを受け取れませんでした。後でもう一度お試しください。",
+  "What came wasn't NXThemes Installer. Try again later.": "受け取ったファイルはNXThemes Installerではありませんでした。後でもう一度お試しください。",
   "NXThemes Installer is ready": "NXThemes Installerの準備ができました",
   "Couldn't download NXThemes Installer": "NXThemes Installerを取得できません",
   "Download NXThemes Installer?": "NXThemes Installerを入手しますか？",
@@ -94,7 +94,7 @@
   "Couldn't delete it": "削除できませんでした",
   "Deleted": "削除しました",
   "Looking it up": "検索中",
-  "Couldn't look it up": "見つけられませんでした",
+  "Couldn't look it up": "検索できませんでした",
   "This deletes the file from the SD card.": "SDカードからこのファイルを削除します。",
   "Uninstall “{}”?": "「{}」をアンインストールしますか？",
   "Uninstall the splash?": "スプラッシュをアンインストールしますか？",
@@ -185,7 +185,7 @@
     "{}ダウンロード"
   ],
   "{} saves": [
-    "{}保存"
+    "保存{}件"
   ],
   "Updated {}": "更新日 {}",
   "A remote install, not on Themezer": "リモートインストール（Themezer外）",
@@ -251,7 +251,7 @@
     "Themezer-NX 3のダウンロード{}件の名前をThemezerの名前にしました"
   ],
   "Not sent: development builds don't share errors": "送信していません：開発版はエラーを共有しません",
-  "Error shared. Thanks!": "エラーを共有しました。ありがとう！",
+  "Error shared. Thanks!": "エラーを共有しました。ありがとうございます！",
   "Couldn't share the error": "エラーを共有できませんでした",
   "The server couldn't answer the request.": "サーバーがリクエストに応答できませんでした。",
   "Themezer's answer wasn't what the app expected. Try again later.": "Themezerの応答が想定と違いました。後でもう一度お試しください。",

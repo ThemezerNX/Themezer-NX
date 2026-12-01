@@ -28,9 +28,9 @@
   "There isn't enough memory to read this file.": "이 파일을 읽을 메모리가 부족해요.",
   "Its files are damaged or unsupported. Try downloading it again.": "파일이 손상됐거나 지원되지 않아요. 다시 다운로드해 보세요.",
   "Its files are damaged or unsupported. It isn't from Themezer: get it again from where it came from.": "파일이 손상됐거나 지원되지 않아요. Themezer 것이 아니니 받은 곳에서 다시 받아 주세요.",
-  "“{}” is queued already": "\"{}\"은(는) 이미 예약돼 있어요",
-  "“{}” is queued. Exit through + to install it.": "\"{}\"을(를) 예약했어요. +로 종료하면 설치돼요.",
-  "“{}” is queued instead of “{}”": "\"{}\"을(를) \"{}\" 대신 예약했어요",
+  "“{}” is queued already": "“{}”은(는) 이미 예약돼 있어요",
+  "“{}” is queued. Exit through + to install it.": "“{}”을(를) 예약했어요. +로 종료하면 설치돼요.",
+  "“{}” is queued instead of “{}”": "“{}”을(를) “{}” 대신 예약했어요",
   "{} themes queued. Exit through + to install them.": [
     "테마 {}개를 예약했어요. +로 종료하면 설치돼요."
   ],
@@ -57,7 +57,7 @@
   "{} items didn't update": [
     "항목 {}개를 업데이트하지 못했어요"
   ],
-  "“{}” is updated": "\"{}\"을(를) 업데이트했어요",
+  "“{}” is updated": "“{}”을(를) 업데이트했어요",
   "{} items updated": [
     "항목 {}개를 업데이트했어요"
   ],
@@ -81,11 +81,11 @@
   "Download NXThemes Installer?": "NXThemes Installer를 다운로드할까요?",
   "Themezer-NX installs themes with NXThemes Installer, which isn't on the SD card. It's downloaded from its releases on GitHub to sd:/switch/NXThemesInstaller.nro.": "Themezer-NX는 NXThemes Installer로 테마를 설치하는데, SD 카드에 없어요. GitHub 릴리스에서 sd:/switch/NXThemesInstaller.nro로 다운로드해요.",
   "Download": "다운로드",
-  "“{}” won't be installed": "\"{}\"은(는) 설치되지 않아요",
+  "“{}” won't be installed": "“{}”은(는) 설치되지 않아요",
   "{} themes won't be installed": [
     "테마 {}개는 설치되지 않아요"
   ],
-  "Delete “{}”?": "\"{}\"을(를) 삭제할까요?",
+  "Delete “{}”?": "“{}”을(를) 삭제할까요?",
   "This deletes its {} themes from the SD card.": [
     "SD 카드에서 테마 {}개를 삭제해요."
   ],
@@ -94,9 +94,9 @@
   "Couldn't delete it": "삭제하지 못했어요",
   "Deleted": "삭제됨",
   "Looking it up": "찾는 중",
-  "Couldn't look it up": "찾지 못했어요",
+  "Couldn't look it up": "검색하지 못했어요",
   "This deletes the file from the SD card.": "SD 카드에서 파일을 삭제해요.",
-  "Uninstall “{}”?": "\"{}\"을(를) 제거할까요?",
+  "Uninstall “{}”?": "“{}”을(를) 제거할까요?",
   "Uninstall the splash?": "스플래시를 제거할까요?",
   "Uninstall the {} theme?": "{} 테마를 제거할까요?",
   "Hekate's own splash comes back after a restart.": "다시 시작하면 Hekate 기본 스플래시로 돌아가요.",
@@ -106,8 +106,8 @@
   "Couldn't uninstall it": "제거하지 못했어요",
   "This theme doesn't say which part of the HOME Menu it's for.": "이 테마는 HOME 메뉴의 어느 부분용인지 알 수 없어요.",
   "Couldn't download it": "다운로드하지 못했어요",
-  "“{}” is on the SD card already": "\"{}\"은(는) 이미 SD 카드에 있어요",
-  "“{}” is saved on the SD card": "\"{}\"을(를) SD 카드에 저장했어요",
+  "“{}” is on the SD card already": "“{}”은(는) 이미 SD 카드에 있어요",
+  "“{}” is saved on the SD card": "“{}”을(를) SD 카드에 저장했어요",
   "This pack has no themes": "이 팩에는 테마가 없어요",
   "Music": "음악",
   "Sound effects": "효과음",
@@ -175,12 +175,12 @@
   "Clear search": "검색 지우기",
   "Choose": "선택",
   "Open": "열기",
-  "“{}”": "\"{}\"",
+  "“{}”": "“{}”",
   "Couldn't load Themezer": "Themezer를 불러오지 못했어요",
   "Nothing here": "아무것도 없어요",
   "No results": "결과 없음",
   "There's nothing of this kind yet.": "이 종류는 아직 없어요.",
-  "Nothing matches “{}”. Try other words.": "\"{}\"와(과) 일치하는 항목이 없어요. 다른 단어로 찾아보세요.",
+  "Nothing matches “{}”. Try other words.": "“{}”와(과) 일치하는 항목이 없어요. 다른 단어로 찾아보세요.",
   "{} downloads": [
     "다운로드 {}회"
   ],
@@ -215,7 +215,7 @@
   ],
   "All themes": "모든 테마",
   "From packs only": "팩에 든 것만",
-  "Standalone only": "단독만",
+  "Standalone only": "개별 테마만",
   "Show": "표시",
   "{} MB": "{} MB",
   "ID": "ID",
@@ -230,7 +230,7 @@
   "No splashes on the SD card yet": "SD 카드에 아직 스플래시가 없어요",
   "No themes on the SD card yet": "SD 카드에 아직 테마가 없어요",
   "None of the themes on the SD card are shown with these filters.": "이 필터에 맞는 SD 카드의 테마가 없어요.",
-  "Nothing matches “{}”.": "\"{}\"와(과) 일치하는 항목이 없어요.",
+  "Nothing matches “{}”.": "“{}”와(과) 일치하는 항목이 없어요.",
   "The packs you download from Themezer show here, with any other folders of themes in /Themes.": "Themezer에서 다운로드한 팩이 /Themes의 다른 테마 폴더와 함께 여기 표시돼요.",
   "The splashes you download from Themezer show here, with any others in /Themes.": "Themezer에서 다운로드한 스플래시가 /Themes의 다른 것과 함께 여기 표시돼요.",
   "The themes you download from Themezer show here, with any others in /Themes.": "Themezer에서 다운로드한 테마가 /Themes의 다른 것과 함께 여기 표시돼요.",
@@ -251,8 +251,8 @@
     "Themezer-NX 3 다운로드 {}개의 이름을 Themezer 이름으로 바꿨어요"
   ],
   "Not sent: development builds don't share errors": "보내지 않음: 개발 빌드는 오류를 공유하지 않아요",
-  "Error shared. Thanks!": "오류를 공유했어요. 감사합니다!",
-  "Couldn't share the error": "오류를 공유하지 못했습니다",
+  "Error shared. Thanks!": "오류를 공유했어요. 고마워요!",
+  "Couldn't share the error": "오류를 공유하지 못했어요",
   "The server couldn't answer the request.": "서버가 요청에 응답하지 못했어요.",
   "Themezer's answer wasn't what the app expected. Try again later.": "Themezer의 응답이 예상과 달라요. 나중에 다시 시도하세요.",
   "There isn't enough memory to finish this download.": "이 다운로드를 마칠 메모리가 부족해요.",

@@ -29,9 +29,9 @@
   "There isn't enough memory to read this file.": "Não há memória suficiente para ler este ficheiro.",
   "Its files are damaged or unsupported. Try downloading it again.": "Os ficheiros estão danificados ou não são suportados. Tente transferir de novo.",
   "Its files are damaged or unsupported. It isn't from Themezer: get it again from where it came from.": "Os ficheiros estão danificados ou não são suportados. Não é do Themezer: obtenha-o de novo de onde veio.",
-  "“{}” is queued already": "\"{}\" já está na fila",
-  "“{}” is queued. Exit through + to install it.": "\"{}\" está na fila. Saia com + para o instalar.",
-  "“{}” is queued instead of “{}”": "\"{}\" está na fila em vez de \"{}\"",
+  "“{}” is queued already": "“{}” já está na fila",
+  "“{}” is queued. Exit through + to install it.": "“{}” está na fila. Saia com + para o instalar.",
+  "“{}” is queued instead of “{}”": "“{}” está na fila em vez de “{}”",
   "{} themes queued. Exit through + to install them.": [
     "{} tema na fila. Saia com + para o instalar.",
     "{} temas na fila. Saia com + para os instalar."
@@ -65,7 +65,7 @@
     "{} item não foi atualizado",
     "{} itens não foram atualizados"
   ],
-  "“{}” is updated": "\"{}\" está atualizado",
+  "“{}” is updated": "“{}” está atualizado",
   "{} items updated": [
     "{} item atualizado",
     "{} itens atualizados"
@@ -91,12 +91,12 @@
   "Download NXThemes Installer?": "Transferir o NXThemes Installer?",
   "Themezer-NX installs themes with NXThemes Installer, which isn't on the SD card. It's downloaded from its releases on GitHub to sd:/switch/NXThemesInstaller.nro.": "O Themezer-NX instala temas com o NXThemes Installer, que não está no cartão SD. É transferido das suas versões no GitHub para sd:/switch/NXThemesInstaller.nro.",
   "Download": "Transferir",
-  "“{}” won't be installed": "\"{}\" não vai ser instalado",
+  "“{}” won't be installed": "“{}” não vai ser instalado",
   "{} themes won't be installed": [
     "{} tema não vai ser instalado",
     "{} temas não vão ser instalados"
   ],
-  "Delete “{}”?": "Eliminar \"{}\"?",
+  "Delete “{}”?": "Eliminar “{}”?",
   "This deletes its {} themes from the SD card.": [
     "Isto elimina o seu {} tema do cartão SD.",
     "Isto elimina os seus {} temas do cartão SD."
@@ -108,7 +108,7 @@
   "Looking it up": "A procurar",
   "Couldn't look it up": "Não foi possível procurar",
   "This deletes the file from the SD card.": "Isto elimina o ficheiro do cartão SD.",
-  "Uninstall “{}”?": "Desinstalar \"{}\"?",
+  "Uninstall “{}”?": "Desinstalar “{}”?",
   "Uninstall the splash?": "Desinstalar o splash?",
   "Uninstall the {} theme?": "Desinstalar o tema de {}?",
   "Hekate's own splash comes back after a restart.": "O splash do Hekate volta depois de reiniciar.",
@@ -118,8 +118,8 @@
   "Couldn't uninstall it": "Não foi possível desinstalar",
   "This theme doesn't say which part of the HOME Menu it's for.": "Este tema não diz para que parte do Menu HOME é.",
   "Couldn't download it": "Não foi possível transferir",
-  "“{}” is on the SD card already": "\"{}\" já está no cartão SD",
-  "“{}” is saved on the SD card": "\"{}\" está guardado no cartão SD",
+  "“{}” is on the SD card already": "“{}” já está no cartão SD",
+  "“{}” is saved on the SD card": "“{}” está guardado no cartão SD",
   "This pack has no themes": "Este pacote não tem temas",
   "Music": "Música",
   "Sound effects": "Efeitos sonoros",
@@ -190,12 +190,12 @@
   "Clear search": "Limpar pesquisa",
   "Choose": "Escolher",
   "Open": "Abrir",
-  "“{}”": "\"{}\"",
+  "“{}”": "“{}”",
   "Couldn't load Themezer": "Não foi possível carregar o Themezer",
   "Nothing here": "Nada aqui",
   "No results": "Sem resultados",
   "There's nothing of this kind yet.": "Ainda não há nada deste tipo.",
-  "Nothing matches “{}”. Try other words.": "Nada corresponde a \"{}\". Tente outras palavras.",
+  "Nothing matches “{}”. Try other words.": "Nada corresponde a “{}”. Tente outras palavras.",
   "{} downloads": [
     "{} transferência",
     "{} transferências"
@@ -249,7 +249,7 @@
   "No splashes on the SD card yet": "Ainda não há splashes no cartão SD",
   "No themes on the SD card yet": "Ainda não há temas no cartão SD",
   "None of the themes on the SD card are shown with these filters.": "Nenhum tema do cartão SD corresponde a estes filtros.",
-  "Nothing matches “{}”.": "Nada corresponde a \"{}\".",
+  "Nothing matches “{}”.": "Nada corresponde a “{}”.",
   "The packs you download from Themezer show here, with any other folders of themes in /Themes.": "Os pacotes que transfere do Themezer aparecem aqui, com as outras pastas de temas em /Themes.",
   "The splashes you download from Themezer show here, with any others in /Themes.": "Os splashes que transfere do Themezer aparecem aqui, com os outros em /Themes.",
   "The themes you download from Themezer show here, with any others in /Themes.": "Os temas que transfere do Themezer aparecem aqui, com os outros em /Themes.",

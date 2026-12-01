@@ -29,9 +29,9 @@
   "There isn't enough memory to read this file.": "Memoria insufficiente per leggere questo file.",
   "Its files are damaged or unsupported. Try downloading it again.": "I suoi file sono danneggiati o non supportati. Prova a scaricarlo di nuovo.",
   "Its files are damaged or unsupported. It isn't from Themezer: get it again from where it came from.": "I suoi file sono danneggiati o non supportati. Non viene da Themezer: scaricalo di nuovo da dove l'hai preso.",
-  "“{}” is queued already": "\"{}\" è già in coda",
-  "“{}” is queued. Exit through + to install it.": "\"{}\" è in coda. Esci con + per installarlo.",
-  "“{}” is queued instead of “{}”": "\"{}\" è in coda al posto di \"{}\"",
+  "“{}” is queued already": "“{}” è già in coda",
+  "“{}” is queued. Exit through + to install it.": "“{}” è in coda. Esci con + per installarlo.",
+  "“{}” is queued instead of “{}”": "“{}” è in coda al posto di “{}”",
   "{} themes queued. Exit through + to install them.": [
     "{} tema in coda. Esci con + per installarlo.",
     "{} temi in coda. Esci con + per installarli."
@@ -65,7 +65,7 @@
     "{} elemento non è stato aggiornato",
     "{} elementi non sono stati aggiornati"
   ],
-  "“{}” is updated": "\"{}\" è aggiornato",
+  "“{}” is updated": "“{}” è aggiornato",
   "{} items updated": [
     "{} elemento aggiornato",
     "{} elementi aggiornati"
@@ -91,12 +91,12 @@
   "Download NXThemes Installer?": "Scaricare NXThemes Installer?",
   "Themezer-NX installs themes with NXThemes Installer, which isn't on the SD card. It's downloaded from its releases on GitHub to sd:/switch/NXThemesInstaller.nro.": "Themezer-NX installa i temi con NXThemes Installer, che non è sulla scheda SD. Viene scaricato dalle sue release su GitHub in sd:/switch/NXThemesInstaller.nro.",
   "Download": "Scarica",
-  "“{}” won't be installed": "\"{}\" non verrà installato",
+  "“{}” won't be installed": "“{}” non verrà installato",
   "{} themes won't be installed": [
     "{} tema non verrà installato",
     "{} temi non verranno installati"
   ],
-  "Delete “{}”?": "Eliminare \"{}\"?",
+  "Delete “{}”?": "Eliminare “{}”?",
   "This deletes its {} themes from the SD card.": [
     "Questo elimina il suo {} tema dalla scheda SD.",
     "Questo elimina i suoi {} temi dalla scheda SD."
@@ -106,9 +106,9 @@
   "Couldn't delete it": "Impossibile eliminarlo",
   "Deleted": "Eliminato",
   "Looking it up": "Ricerca in corso",
-  "Couldn't look it up": "Impossibile trovarlo",
+  "Couldn't look it up": "Ricerca non riuscita",
   "This deletes the file from the SD card.": "Questo elimina il file dalla scheda SD.",
-  "Uninstall “{}”?": "Disinstallare \"{}\"?",
+  "Uninstall “{}”?": "Disinstallare “{}”?",
   "Uninstall the splash?": "Disinstallare lo splash?",
   "Uninstall the {} theme?": "Disinstallare il tema {}?",
   "Hekate's own splash comes back after a restart.": "Lo splash di Hekate torna dopo un riavvio.",
@@ -118,8 +118,8 @@
   "Couldn't uninstall it": "Impossibile disinstallarlo",
   "This theme doesn't say which part of the HOME Menu it's for.": "Questo tema non dice a quale parte del menu HOME è destinato.",
   "Couldn't download it": "Impossibile scaricarlo",
-  "“{}” is on the SD card already": "\"{}\" è già sulla scheda SD",
-  "“{}” is saved on the SD card": "\"{}\" è salvato sulla scheda SD",
+  "“{}” is on the SD card already": "“{}” è già sulla scheda SD",
+  "“{}” is saved on the SD card": "“{}” è salvato sulla scheda SD",
   "This pack has no themes": "Questo pack non ha temi",
   "Music": "Musica",
   "Sound effects": "Effetti sonori",
@@ -137,7 +137,7 @@
   "Updating Themezer-NX to {}": "Aggiornamento di Themezer-NX a {}",
   "Couldn't download Themezer-NX {}": "Impossibile scaricare Themezer-NX {}",
   "Themezer-NX {} is ready: it opens the next time you start it": "Themezer-NX {} è pronto: si apre al prossimo avvio",
-  "Updating NXThemes Installer to {}": "Aggiorno NXThemes Installer a {}",
+  "Updating NXThemes Installer to {}": "Aggiornamento di NXThemes Installer a {}",
   "Couldn't update NXThemes Installer": "NXThemes Installer non aggiornato",
   "NXThemes Installer {} is installed": "NXThemes Installer {} è installato",
   "Version {} is available": "La versione {} è disponibile",
@@ -187,15 +187,15 @@
   "Try again": "Riprova",
   "Search": "Cerca",
   "Sort": "Ordina",
-  "Clear search": "Annulla ricerca",
+  "Clear search": "Cancella ricerca",
   "Choose": "Scegli",
   "Open": "Apri",
-  "“{}”": "\"{}\"",
+  "“{}”": "“{}”",
   "Couldn't load Themezer": "Impossibile caricare Themezer",
   "Nothing here": "Niente qui",
   "No results": "Nessun risultato",
   "There's nothing of this kind yet.": "Non c'è ancora niente di questo tipo.",
-  "Nothing matches “{}”. Try other words.": "Niente corrisponde a \"{}\". Prova altre parole.",
+  "Nothing matches “{}”. Try other words.": "Niente corrisponde a “{}”. Prova altre parole.",
   "{} downloads": [
     "{} download",
     "{} download"
@@ -249,7 +249,7 @@
   "No splashes on the SD card yet": "Ancora nessuno splash sulla scheda SD",
   "No themes on the SD card yet": "Ancora nessun tema sulla scheda SD",
   "None of the themes on the SD card are shown with these filters.": "Nessun tema sulla scheda SD corrisponde a questi filtri.",
-  "Nothing matches “{}”.": "Niente corrisponde a \"{}\".",
+  "Nothing matches “{}”.": "Niente corrisponde a “{}”.",
   "The packs you download from Themezer show here, with any other folders of themes in /Themes.": "I pack che scarichi da Themezer appaiono qui, con le altre cartelle di temi in /Themes.",
   "The splashes you download from Themezer show here, with any others in /Themes.": "Gli splash che scarichi da Themezer appaiono qui, con gli altri in /Themes.",
   "The themes you download from Themezer show here, with any others in /Themes.": "I temi che scarichi da Themezer appaiono qui, con gli altri in /Themes.",

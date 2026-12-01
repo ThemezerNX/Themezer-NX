@@ -27,7 +27,7 @@
   "Couldn't read it": "No se pudo leer",
   "Couldn't install it": "No se pudo instalar",
   "There isn't enough memory to read this file.": "No hay memoria suficiente para leer este archivo.",
-  "Its files are damaged or unsupported. Try downloading it again.": "Sus archivos están dañados o no son compatibles. Prueba a descargarlo de nuevo.",
+  "Its files are damaged or unsupported. Try downloading it again.": "Sus archivos están dañados o no son compatibles. Vuelve a descargarlo.",
   "Its files are damaged or unsupported. It isn't from Themezer: get it again from where it came from.": "Sus archivos están dañados o no son compatibles. No es de Themezer: consíguelo de nuevo de donde vino.",
   "“{}” is queued already": "«{}» ya está en cola",
   "“{}” is queued. Exit through + to install it.": "«{}» está en cola. Sal con + para instalarlo.",
@@ -71,7 +71,7 @@
     "{} elementos actualizados"
   ],
   "{}. The installed copy changes when you install it again": "{}. La copia instalada cambia cuando lo vuelvas a instalar",
-  "by {}": "de {}",
+  "by {}": "por {}",
   "Which {} theme?": "¿Qué tema para {}?",
   "Too much to install at once": "Demasiado para instalar de una vez",
   "The queued files' names are too long for NXThemes Installer to take all at once. Take some out of the queue, and install them next time.": "Los nombres de los archivos en cola son demasiado largos para que NXThemes Installer los reciba todos de una vez. Quita algunos de la cola e instálalos la próxima vez.",

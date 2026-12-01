@@ -104,7 +104,7 @@
   "Uninstall": "解除安裝",
   "Uninstalled: restart the console to see the change": "已解除安裝：重新啟動主機即可看到變化",
   "Couldn't uninstall it": "無法解除安裝",
-  "This theme doesn't say which part of the HOME Menu it's for.": "這個主題沒有說明它用於 HOME選單 的哪個部分。",
+  "This theme doesn't say which part of the HOME Menu it's for.": "這個主題沒有說明它用於HOME選單的哪個部分。",
   "Couldn't download it": "無法下載",
   "“{}” is on the SD card already": "「{}」已在SD卡上",
   "“{}” is saved on the SD card": "「{}」已儲存到SD卡",
@@ -164,7 +164,7 @@
   "Search Themezer": "搜尋 Themezer",
   "Sort by": "排序方式",
   "Every part": "所有部分",
-  "Show themes for": "顯示主題用於",
+  "Show themes for": "主題適用於",
   "Sort: {}": "排序：{}",
   "Part of the HOME Menu: {}": "HOME選單部分：{}",
   "Show: {}": "顯示：{}",
@@ -204,11 +204,11 @@
   "Packs": "主題包",
   "Themes": "主題",
   "Splashes": "啟動畫面",
-  "Queued": "已排入",
+  "Queued": "佇列中",
   "Installed": "已安裝",
   "Downloaded": "已下載",
   "{} queued": [
-    "{} 個排入中"
+    "佇列中 {} 個"
   ],
   "{} updates": [
     "{} 個更新"
