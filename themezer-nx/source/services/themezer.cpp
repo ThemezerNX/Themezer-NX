@@ -184,16 +184,22 @@ std::optional<Item> parseNode(const cJSON* node)
     return std::nullopt;
 }
 
-std::string apiError(const cJSON* root)
+std::string apiErrorDetail(const cJSON* root);
+
+// The API's own error in an answer, if it has one: the server's English message, shown as it is.
+std::optional<Error> apiError(const cJSON* root)
 {
+    const std::string detail = apiErrorDetail(root);
     if (const cJSON* message = get(root, "message"); cJSON_IsNumber(get(root, "statusCode")) && cJSON_IsString(message))
-        return message->valuestring;
+        return Error{message->valuestring, detail, ErrorKind::Api, message->valuestring};
     if (const cJSON* errors = get(root, "errors"); cJSON_IsArray(errors))
     {
         const std::string message = string(cJSON_GetArrayItem(errors, 0), "message");
-        return message.empty() ? tr("The server couldn't answer the request.") : message;
+        if (message.empty())
+            return trError("The server couldn't answer the request.", ErrorKind::Api, detail);
+        return Error{message, detail, ErrorKind::Api, message};
     }
-    return {};
+    return std::nullopt;
 }
 
 std::string apiErrorDetail(const cJSON* root)
@@ -212,33 +218,29 @@ std::string apiErrorDetail(const cJSON* root)
 // An answer the app can't read: its own bug or Themezer's, so worth a report.
 Error wrongAnswer()
 {
-    return Error{tr("Themezer's answer wasn't what the app expected. Try again later."), {}, ErrorKind::InvalidData};
+    return trError("Themezer's answer wasn't what the app expected. Try again later.", ErrorKind::InvalidData, {});
 }
 
 } // namespace
 
 Error connectionError(const net::Response& response)
 {
-    Error error{{}, {}, ErrorKind::Server};
-    error.kind = response.outOfMemory ? ErrorKind::OutOfMemory
-                 : response.cancelled() ? ErrorKind::Cancelled
-                 : response.tls()      ? ErrorKind::Tls
-                 : response.curlCode  ? ErrorKind::Network
-                                      : ErrorKind::Server;
-    if (response.curlCode != 0)
-    {
-        error.message = response.outOfMemory ? tr("There isn't enough memory to finish this download.")
-                        : response.tls()
-                            ? tr("Couldn't connect securely. Check the console's date and time in System Settings: a "
-                                 "wrong clock makes secure connections fail.")
-                            : tr("Couldn't reach Themezer. Check the console's internet connection and try again.");
-        error.detail = response.error;
-    }
-    else
-    {
-        error.message = trf("Themezer's server had a problem (HTTP {}). Try again later.", std::to_string(response.status));
-    }
-    return error;
+    const ErrorKind kind = response.outOfMemory ? ErrorKind::OutOfMemory
+                           : response.cancelled() ? ErrorKind::Cancelled
+                           : response.tls()      ? ErrorKind::Tls
+                           : response.curlCode  ? ErrorKind::Network
+                                                : ErrorKind::Server;
+    if (response.curlCode == 0)
+        return trError("Themezer's server had a problem (HTTP {}). Try again later.", kind, {},
+                       std::to_string(response.status));
+    if (response.outOfMemory)
+        return trError("There isn't enough memory to finish this download.", kind, response.error);
+    if (response.tls())
+        return trError("Couldn't connect securely. Check the console's date and time in System Settings: a wrong clock "
+                       "makes secure connections fail.",
+                       kind, response.error);
+    return trError("Couldn't reach Themezer. Check the console's internet connection and try again.", kind,
+                   response.error);
 }
 
 namespace
@@ -263,11 +265,10 @@ std::expected<Json, Error> request(const char* query, const std::string& variabl
     Json root(cJSON_ParseWithLength(reinterpret_cast<const char*>(response.body.data()), response.body.size()));
     if (!root)
         return std::unexpected(response.ok() ? wrongAnswer() : connectionError(response));
-    if (std::string message = apiError(root.get()); !message.empty())
+    if (auto error = apiError(root.get()))
     {
-        const std::string detail = apiErrorDetail(root.get());
-        log::error("API: %s (%s)", message.c_str(), detail.c_str());
-        return std::unexpected(Error{std::move(message), detail, ErrorKind::Api});
+        log::error("API: %s (%s)", error->english.c_str(), error->detail.c_str());
+        return std::unexpected(std::move(*error));
     }
     if (!response.ok())
         return std::unexpected(connectionError(response));
@@ -398,21 +399,21 @@ std::expected<Item, Error> lookupId(const std::string& id, const CancelToken& to
     auto root = request(kLookupQuery, "{\"id\":" + escapeJson(requested) + "}", token);
     // the API answers an ID it can't read with an error of its own
     if (!root && root.error().kind == themezer::ErrorKind::Api)
-        return std::unexpected(Error{trf("Nothing has the ID {}. Check it on themezer.net.", id),
-                                     root.error().message + " " + root.error().detail, ErrorKind::NotFound});
+        return std::unexpected(trError("Nothing has the ID {}. Check it on themezer.net.", ErrorKind::NotFound,
+                                       root.error().english + " " + root.error().detail, id));
     if (!root)
         return std::unexpected(root.error());
     const cJSON* found = get(get(get(root->get(), "data"), "switch"), "lookupById");
     if (!cJSON_IsObject(found))
         return std::unexpected(
-            Error{trf("Nothing has the ID {}. Check it on themezer.net.", id), {}, ErrorKind::NotFound});
+            trError("Nothing has the ID {}. Check it on themezer.net.", ErrorKind::NotFound, {}, id));
     if (auto item = parseNode(found))
         return *item;
     const std::string type = string(found, "__typename");
     if (type == "SwitchRemoteInstallTheme" || type == "SwitchRemoteInstallSplash")
         return parseRemote(found, type == "SwitchRemoteInstallSplash");
     return std::unexpected(
-        Error{tr("This ID is for something the Switch app can't install."), type, ErrorKind::Unsupported});
+        trError("This ID is for something the Switch app can't install.", ErrorKind::Unsupported, type));
 }
 
 std::expected<std::vector<Newer>, Error> checkUpdates(const std::vector<outdated::Query>& queries,
@@ -462,12 +463,10 @@ std::optional<Error> downloadError(const net::Response& response)
     if (response.ok() && response.contentType.find("json") == std::string::npos)
         return std::nullopt;
     Json root(cJSON_ParseWithLength(reinterpret_cast<const char*>(response.body.data()), response.body.size()));
-    std::string message = root ? apiError(root.get()) : std::string();
-    if (!message.empty())
+    if (auto error = root ? apiError(root.get()) : std::nullopt)
     {
-        const std::string detail = apiErrorDetail(root.get());
-        log::error("API: %s (%s)", message.c_str(), detail.c_str());
-        return Error{std::move(message), detail, ErrorKind::Api};
+        log::error("API: %s (%s)", error->english.c_str(), error->detail.c_str());
+        return std::move(*error);
     }
     return response.ok() ? wrongAnswer() : connectionError(response);
 }

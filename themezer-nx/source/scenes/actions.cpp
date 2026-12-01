@@ -57,8 +57,8 @@ void showError(const std::string& title, const themezer::Error& error, bool warn
         ui::toast(tr("Cancelled"));
         return;
     }
-    // the kind and detail, English: the message is in the player's language
-    log::error("shown: %s (%s)", themezer::kindName(error.kind), error.detail.c_str());
+    // in English: the message is in the player's language
+    log::error("shown: %s: %s (%s)", themezer::kindName(error.kind), error.english.c_str(), error.detail.c_str());
     std::vector<ui::DialogButton> buttons{{tr("OK"), nullptr, false, ui::key::kA | ui::key::kB}};
     if (error.kind == themezer::ErrorKind::OutOfMemory)
         log::logMemory();
@@ -82,15 +82,16 @@ bool validateLocal(library::Entry& entry)
     }
     catch (const std::bad_alloc&)
     {
-        showError(tr("Couldn't install it"), {tr("There isn't enough memory to read this file."), entry.path,
-                                          themezer::ErrorKind::OutOfMemory});
+        showError(tr("Couldn't install it"), themezer::trError("There isn't enough memory to read this file.",
+                                                               themezer::ErrorKind::OutOfMemory, entry.path));
         return false;
     }
     const bool fromThemezer = names::fromThemezer(entry.fileName.empty() ? entry.path : entry.fileName);
-    const std::string message = fromThemezer
-        ? tr("Its files are damaged or unsupported. Try downloading it again.")
-        : tr("Its files are damaged or unsupported. It isn't from Themezer: get it again from where it came from.");
-    showError(tr("Couldn't install it"), {message, entry.errorDetail, themezer::ErrorKind::InvalidData}, false, fromThemezer);
+    const themezer::Error error = themezer::trError(
+        fromThemezer ? "Its files are damaged or unsupported. Try downloading it again."
+                     : "Its files are damaged or unsupported. It isn't from Themezer: get it again from where it came from.",
+        themezer::ErrorKind::InvalidData, entry.errorDetail);
+    showError(tr("Couldn't install it"), error, false, fromThemezer);
     return false;
 }
 
@@ -517,8 +518,8 @@ void downloadInstaller()
             {
                 unlink(kInstallerPath);
                 return std::unexpected(
-                    themezer::Error{tr("What came wasn't NXThemes Installer. Try again later."), {},
-                                    themezer::ErrorKind::InvalidData});
+                    themezer::trError("What came wasn't NXThemes Installer. Try again later.",
+                                      themezer::ErrorKind::InvalidData, {}));
             }
             return done;
         },
@@ -807,8 +808,9 @@ void install(const Item& item, bool save)
     }
     if (installs::slotOf(item) < 0)
     {
-        showError(tr("Couldn't install it"), {tr("This theme doesn't say which part of the HOME Menu it's for."), {},
-                                              themezer::ErrorKind::InvalidData});
+        showError(tr("Couldn't install it"),
+                  themezer::trError("This theme doesn't say which part of the HOME Menu it's for.",
+                                    themezer::ErrorKind::InvalidData, {}));
         return;
     }
     if (const std::string there = onSdCard(item); !there.empty())
@@ -991,7 +993,7 @@ std::expected<void, themezer::Error> downloadNro(const updates::Release& release
         return {};
     unlink(staged.c_str());
     return std::unexpected(
-        themezer::Error{tr("What came wasn't the whole app. Try again later."), {}, themezer::ErrorKind::InvalidData});
+        themezer::trError("What came wasn't the whole app. Try again later.", themezer::ErrorKind::InvalidData, {}));
 }
 
 void updateApp()

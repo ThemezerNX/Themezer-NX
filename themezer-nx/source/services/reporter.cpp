@@ -51,8 +51,8 @@ void send(Report report)
 void share(const themezer::Error& error)
 {
     if (!themezer::shareable(error.kind)) return;
-    // English for the developers: the kind for the message (that's in the player's language), the detail and the log
-    Report report{APP_VERSION, "unknown", "unknown", error.kind, themezer::kindName(error.kind), error.detail, log::tail()};
+    // in English for the developers: the message as the code has it, not as the player saw it
+    Report report{APP_VERSION, "unknown", "unknown", error.kind, error.english, error.detail, log::tail()};
     const auto launch = appletGetAppletType();
     report.launch = launch == AppletType_Application || launch == AppletType_SystemApplication ? "application" : "applet";
     const auto memory = log::memory();

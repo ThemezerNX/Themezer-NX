@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Keeps the translations in themezer-nx/romfs/lang/ in step with the app's English texts.
 
-The keys are the string literals in tr("..."), trf("...", ...) and trn("one", "other", count, ...) in
-themezer-nx/source/ (see core/strings.hpp), both arms of a ternary included; a trn's key is its other form, and its
+The keys are the string literals in tr("..."), trf("...", ...), trn("one", "other", count, ...) and an error's
+themezer::trError("...", ...) in themezer-nx/source/ (see core/strings.hpp), both arms of a ternary included; a trn's key is its other form, and its
 value in a translation is an array of the language's plural forms (core/plural.hpp).
 
     python3 tools/i18n.py check   fails on a text missing from a language, a stale key, a "{}" too many or too few,
@@ -142,7 +142,7 @@ def is_call(toks, i, names):
     if i >= 1 and toks[i - 1][1] in (".", "->"):
         return False
     if i >= 2 and toks[i - 1][1] == ":" and toks[i - 2][1] == ":":
-        return i >= 3 and toks[i - 3][1] == "tz"
+        return i >= 3 and toks[i - 3][1] in ("tz", "themezer")
     return True
 
 
@@ -150,12 +150,16 @@ def extract():
     """{key: {"plural": bool, "one": str, "where": [file:line]}} in the order of the code, and the errors."""
     keys, errors = {}, []
     for path in sources():
-        toks, _ = tokens(path.read_text(encoding="utf-8"))
+        toks, marked = tokens(path.read_text(encoding="utf-8"))
         for i, (_, value, line) in enumerate(toks):
-            if not is_call(toks, i, ("tr", "trf", "trn", "trPlural")):
+            if not is_call(toks, i, ("tr", "trf", "trn", "trPlural", "trError")):
+                continue
+            if i and toks[i - 1][0] == "name" and toks[i - 1][1] != "return":  # its declaration, not a call
                 continue
             where = f"{path.relative_to(ROOT)}:{line}"
             args, _ = arguments(toks, i + 2)
+            if line in marked and literal(args[0]) is None:  # passes on a caller's key, as trError() does
+                continue
             if value in ("trn", "trPlural"):
                 one, other = (literal(args[0]), literal(args[1])) if len(args) >= 3 else (None, None)
                 if one is None or other is None:
@@ -228,7 +232,7 @@ def english():
                 continue
             # the innermost call decides, std::string() and plain parentheses aside
             call = next((c for c in reversed(calls) if c and not c.startswith("std::")), None)
-            if call in ("tr", "trf", "trn", "trPlural") or call in NOT_SHOWN:
+            if call in ("tr", "trf", "trn", "trPlural", "trError") or call in NOT_SHOWN:
                 continue
             if toks[i - 1][1] == "include":
                 continue

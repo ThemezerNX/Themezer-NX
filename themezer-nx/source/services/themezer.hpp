@@ -108,17 +108,26 @@ struct Page
 // What went wrong, in words for the user, and a detail for the log.
 struct Error
 {
-    std::string message;
+    std::string message; // in the player's language
     std::string detail;
     ErrorKind kind = ErrorKind::Server;
+    std::string english; // the message in English, for the log and the report to the developers
 };
+
+// An error with its message translated (trf()) and kept in English. tools/i18n.py takes english as a text to translate.
+template <class... Args>
+Error trError(const char* english, ErrorKind kind, std::string detail, const Args&... args)
+{
+    // i18n: English (the caller's literal is the key)
+    return {trf(english, args...), std::move(detail), kind, format(english, {std::string_view(args)...})};
+}
 
 Error connectionError(const net::Response& response);
 
 inline Error storageError(const std::string& path, int code = errno)
 {
-    return {code == ENOSPC ? tr("The SD card is full.") : tr("Couldn't access the file on the SD card."), path,
-            code == ENOSPC ? ErrorKind::NoSpace : ErrorKind::Storage};
+    return trError(code == ENOSPC ? "The SD card is full." : "Couldn't access the file on the SD card.",
+                   code == ENOSPC ? ErrorKind::NoSpace : ErrorKind::Storage, path);
 }
 
 std::expected<Page, Error> fetchPage(const Query& query, const CancelToken& token);

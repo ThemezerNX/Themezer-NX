@@ -35,5 +35,11 @@ int main()
     for (int i = 0; i < 10; ++i)
         ring.push(std::to_string(i));
     assert((ring.tail() == std::vector<std::string>{"7", "8", "9"}));
-    std::puts("report_test: all error kinds, JSON escaping, UTF-8, size trimming, log order passed");
+    // an error keeps its message in English beside the shown one, filled in, for the report and the log
+    const auto lookup = themezer::trError("Nothing has the ID {}. Check it on themezer.net.", ErrorKind::NotFound, "api",
+                                          std::string("1E93D"));
+    assert(lookup.english == "Nothing has the ID 1E93D. Check it on themezer.net." && lookup.message == lookup.english);
+    assert(lookup.detail == "api" && lookup.kind == ErrorKind::NotFound);
+    assert(themezer::storageError("/x", ENOSPC).english == "The SD card is full.");
+    std::puts("report_test: all error kinds, JSON escaping, UTF-8, size trimming, log order, English errors passed");
 }
