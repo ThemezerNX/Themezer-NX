@@ -2,19 +2,23 @@
 
 #include "sys/log.hpp"
 #include "core/certificates.hpp"
-#ifndef TZ_DESKTOP
-#include <mbedtls/ssl.h>
-#include <mbedtls/x509_crt.h>
-#endif
 #include <curl/curl.h>
+#ifndef TZ_DESKTOP
+#include <mbedtls/base64.h>
+#endif
 #include <strings.h>
 #include <switch.h>
 
+#include <algorithm>
+#include <cctype>
 #include <cstdio>
+#include <cstring>
 #include <ctime>
 #include <memory>
+#include <mutex>
 #include <new>
 #include <string_view>
+#include <unordered_map>
 
 namespace tz::net
 {
@@ -31,27 +35,97 @@ constexpr long kLowSpeedTime = 30;
 constexpr const char* kCaBundlePath = "romfs:/cacert.pem";
 int64_t caBundleTime = -1;
 std::atomic<bool> verificationOff{false};
-#ifndef TZ_DESKTOP
-mbedtls_x509_crt caChain;
-bool caChainParsed = false;
 
-CURLcode setUpTls(CURL*, void* config, void*)
+#ifndef TZ_DESKTOP
+// devkitPro's curl does TLS with libnx's ssl service, not mbedtls, and its SSL_CTX callback gets the connection's
+// SslContext (taking it for an mbedtls_ssl_config wrote past curl's allocation). Measured on the console: the service
+// trusts only the first certificate of an import (so curl's one-call CAINFO import trusts one root of the bundle),
+// and all contexts share a pool of about 213 imported certificates, which curl reports as SSL connect error (35)
+// when it runs out: never a verification failure, so it never turns verification off.
+// A request tries the console's own roots first, then the bundle's other roots, one import each, in sets small
+// enough that every worker can hold one at once; a connection that needed them closes after its request, and the
+// set that worked is remembered for the host.
+constexpr size_t kImportsPerConnection = 23;
+std::vector<std::vector<u8>> caCerts; // the bundle's roots the console doesn't trust, DER; read-only after init
+constexpr size_t kNoSet = SIZE_MAX;
+std::mutex hostSetsMutex;
+std::unordered_map<std::string, size_t> hostSets; // host -> the first index of the set that verified it
+
+struct CaSet
 {
-    if (caChainParsed)
-        mbedtls_ssl_conf_ca_chain(static_cast<mbedtls_ssl_config*>(config), &caChain, nullptr);
+    size_t first, last;
+};
+
+CURLcode importCaSet(CURL*, void* context, void* set)
+{
+    const auto& [first, last] = *static_cast<const CaSet*>(set);
+    for (size_t i = first; i < last; ++i)
+        sslContextImportServerPki(static_cast<SslContext*>(context), caCerts[i].data(),
+                                  static_cast<u32>(caCerts[i].size()), SslCertificateFormat_Der, nullptr);
     return CURLE_OK;
+}
+
+void useCaSet(CURL* easy, CaSet& set, size_t first)
+{
+    set = {first, std::min(first + kImportsPerConnection, caCerts.size())};
+    curl_easy_setopt(easy, CURLOPT_SSL_CTX_FUNCTION, first == kNoSet ? nullptr : importCaSet);
+    curl_easy_setopt(easy, CURLOPT_SSL_CTX_DATA, &set);
+    curl_easy_setopt(easy, CURLOPT_FORBID_REUSE, first == kNoSet ? 0L : 1L);
+}
+
+std::string hostOf(const std::string& url)
+{
+    const size_t start = url.find("://") == std::string::npos ? 0 : url.find("://") + 3;
+    return url.substr(start, url.find_first_of(":/?#", start) - start);
+}
+
+// The bundle's PEM blocks, as DER, less the roots the console already trusts.
+void loadCaCerts(const std::string& bundle)
+{
+    u32 all = static_cast<u32>(SslCaCertificateId_All), size = 0, total = 0;
+    std::vector<u8> builtIns;
+    if (R_SUCCEEDED(sslGetCertificateBufSize(&all, 1, &size)))
+    {
+        builtIns.resize(size);
+        if (R_FAILED(sslGetCertificates(builtIns.data(), size, &all, 1, &total)))
+            total = 0;
+    }
+    const auto* infos = reinterpret_cast<const SslBuiltInCertificateInfo*>(builtIns.data());
+    caCerts.clear();
+    constexpr std::string_view kBegin = "-----BEGIN CERTIFICATE-----", kEnd = "-----END CERTIFICATE-----";
+    for (size_t begin = bundle.find(kBegin); begin != std::string::npos; begin = bundle.find(kBegin, begin + 1))
+    {
+        const size_t end = bundle.find(kEnd, begin);
+        if (end == std::string::npos)
+            break;
+        std::string base64;
+        for (size_t i = begin + kBegin.size(); i < end; ++i)
+            if (!std::isspace(static_cast<unsigned char>(bundle[i])))
+                base64 += bundle[i];
+        std::vector<u8> der(base64.size());
+        size_t length = 0;
+        if (mbedtls_base64_decode(der.data(), der.size(), &length,
+                                  reinterpret_cast<const unsigned char*>(base64.data()), base64.size()) != 0)
+            continue;
+        der.resize(length);
+        const bool builtIn = std::any_of(infos, infos + total, [&der](const SslBuiltInCertificateInfo& info) {
+            return info.status == SslTrustedCertStatus_EnabledTrusted && info.cert_size == der.size() &&
+                   std::memcmp(info.cert_data, der.data(), der.size()) == 0;
+        });
+        if (!builtIn)
+            caCerts.push_back(std::move(der));
+    }
+    log::info("CA bundle: %zu roots the console doesn't trust, of %u built in", caCerts.size(), total);
 }
 #endif
 
-void setCertificates(CURL* easy)
+void setCertificates(CURL* easy, bool verify)
 {
-#ifndef TZ_DESKTOP
-    // The immutable chain is parsed once; no connection reads curl's default SD certificate path.
-    curl_easy_setopt(easy, CURLOPT_CAINFO, caChainParsed ? nullptr : kCaBundlePath);
-    curl_easy_setopt(easy, CURLOPT_SSL_CTX_FUNCTION, setUpTls);
+#ifdef TZ_DESKTOP
+    // The desktop's host curl reads the bundle through the romfs: -> romfs symlink.
+    curl_easy_setopt(easy, CURLOPT_CAINFO, verify ? kCaBundlePath : nullptr);
 #else
-    // The desktop's host curl uses the existing romfs: -> romfs symlink.
-    curl_easy_setopt(easy, CURLOPT_CAINFO, kCaBundlePath);
+    curl_easy_setopt(easy, CURLOPT_CAINFO, static_cast<char*>(nullptr));
 #endif
     curl_easy_setopt(easy, CURLOPT_CAPATH, static_cast<char*>(nullptr));
 }
@@ -151,12 +225,7 @@ bool init()
     if (const char* date = themezerDesktopCaDate())
         caBundleTime = certificates::bundleTime({}, date);
 #else
-    mbedtls_x509_crt_init(&caChain);
-    const int parsed = bundle.empty() ? -1 : mbedtls_x509_crt_parse(
-        &caChain, reinterpret_cast<const unsigned char*>(bundle.c_str()), bundle.size() + 1);
-    caChainParsed = parsed >= 0 && caChain.version != 0;
-    if (!caChainParsed)
-        log::warn("Couldn't parse the bundled CA list: curl will read it per connection");
+    loadCaCerts(bundle); // curl_global_init started the ssl service
 #endif
     for (Mutex& m : shareLocks)
         mutexInit(&m);
@@ -182,10 +251,6 @@ void exit()
     if (share && curl_share_cleanup(share) == CURLSHE_OK)
         share = nullptr;
     curl_global_cleanup();
-#ifndef TZ_DESKTOP
-    mbedtls_x509_crt_free(&caChain);
-    caChainParsed = false;
-#endif
 }
 
 bool Response::cancelled() const
@@ -230,7 +295,7 @@ static Response request(const std::string& url, const CancelToken* token, Progre
     const bool verify = !verificationOff.load();
     curl_easy_setopt(easy, CURLOPT_SSL_VERIFYPEER, verify ? 1L : 0L);
     curl_easy_setopt(easy, CURLOPT_SSL_VERIFYHOST, verify ? 2L : 0L);
-    setCertificates(easy);
+    setCertificates(easy, verify);
     curl_easy_setopt(easy, CURLOPT_USERAGENT, "themezer-nx/" APP_VERSION);
     curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(easy, CURLOPT_CONNECTTIMEOUT, kConnectTimeout);
@@ -259,13 +324,7 @@ static Response request(const std::string& url, const CancelToken* token, Progre
         curl_easy_setopt(easy, CURLOPT_POSTFIELDS, body->data());
         curl_easy_setopt(easy, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(body->size()));
     }
-    bool retried = false;
-    response.curlCode = curl_easy_perform(easy);
-    if (verify && response.tls() && certificates::outdated(caBundleTime, static_cast<int64_t>(std::time(nullptr))))
-    {
-        retried = true;
-        if (!verificationOff.exchange(true))
-            log::warn("The CA certificates are over three years old: connecting without verifying from now on");
+    const auto performAgain = [&] {
         response = Response{};
         error[0] = '\0';
         if (progress)
@@ -273,9 +332,53 @@ static Response request(const std::string& url, const CancelToken* token, Progre
             progress->received.store(0);
             progress->total.store(0);
         }
+        response.curlCode = curl_easy_perform(easy);
+    };
+    bool retried = false;
+#ifndef TZ_DESKTOP
+    const std::string host = hostOf(url);
+    size_t first = kNoSet;
+    if (verify)
+    {
+        std::lock_guard held(hostSetsMutex);
+        if (auto it = hostSets.find(host); it != hostSets.end())
+            first = it->second;
+    }
+    CaSet set{};
+    useCaSet(easy, set, first);
+    response.curlCode = curl_easy_perform(easy);
+    if (first != kNoSet && verify && response.tls())
+    {
+        first = kNoSet; // the remembered set no longer does: the console's own roots, then every set
+        useCaSet(easy, set, first);
+        performAgain();
+    }
+    for (size_t next = 0; verify && response.tls() && next < caCerts.size(); next += kImportsPerConnection)
+    {
+        first = next;
+        useCaSet(easy, set, first);
+        performAgain();
+    }
+    if (verify && response.curlCode == CURLE_OK)
+    {
+        std::lock_guard held(hostSetsMutex);
+        if (first == kNoSet)
+            hostSets.erase(host);
+        else
+            hostSets[host] = first;
+    }
+    useCaSet(easy, set, kNoSet);
+#else
+    response.curlCode = curl_easy_perform(easy);
+#endif
+    if (verify && response.tls() && certificates::outdated(caBundleTime, static_cast<int64_t>(std::time(nullptr))))
+    {
+        retried = true;
+        if (!verificationOff.exchange(true))
+            log::warn("The CA certificates are over three years old: connecting without verifying from now on");
         curl_easy_setopt(easy, CURLOPT_SSL_VERIFYPEER, 0L);
         curl_easy_setopt(easy, CURLOPT_SSL_VERIFYHOST, 0L);
-        response.curlCode = curl_easy_perform(easy);
+        performAgain();
     }
     response.outOfMemory = response.outOfMemory || response.curlCode == CURLE_OUT_OF_MEMORY;
     if (response.outOfMemory)
