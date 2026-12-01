@@ -133,7 +133,7 @@ std::string fileFor(const Item& item)
 {
     const std::string id = item.remote ? std::string() : item.id;
     return item.kind == themezer::Kind::Splashes ? names::splashFile(item.name, item.creator, id)
-                                                 : names::themeFile(item.name, item.creator, item.target, id);
+                                                 : names::themeFile(item.name, item.creator, item.target, item.layout, id);
 }
 
 // The item's file on the SD card already, wherever it is and whatever it's called (downloaded here, or from the

@@ -159,7 +159,7 @@ Step stepFor(const themezer::Item& item, std::string folder, const std::vector<c
     Step step{keyOf(item), item.name, item.downloadUrl, std::move(folder), {}, {}};
     step.fallback = item.kind == themezer::Kind::Splashes
                         ? names::splashFile(item.name, item.creator, item.id)
-                        : names::themeFile(item.name, item.creator, item.target, item.id);
+                        : names::themeFile(item.name, item.creator, item.target, item.layout, item.id);
     for (const library::Entry* file : files)
         step.others.push_back(file->path);
     return step;

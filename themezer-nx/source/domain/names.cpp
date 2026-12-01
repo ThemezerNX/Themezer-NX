@@ -296,9 +296,15 @@ std::string fromDisposition(std::string_view header)
     return safe(name);
 }
 
-std::string themeFile(std::string_view name, std::string_view author, int target, std::string_view id)
+std::string themeFile(std::string_view name, std::string_view author, int target, std::string_view layout,
+                      std::string_view id)
 {
-    const std::string part = target >= 0 && target < kTargets ? std::string(" (") + kThemezerParts[target] + ")" : "";
+    std::string part;
+    if (target >= 0 && target < kTargets)
+    {
+        const std::string extra = safe(layout);
+        part = std::string(" (") + kThemezerParts[target] + (extra.empty() ? "" : ", " + extra) + ")";
+    }
     return safe(name) + " by " + safe(author) + part +
            (id.empty() ? " (Themezer Remote Install)" : " (Themezer-" + std::string(id) + ")") + ".nxtheme";
 }

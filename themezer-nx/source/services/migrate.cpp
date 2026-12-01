@@ -43,7 +43,7 @@ std::string nameOf(const themezer::Item& item)
         return names::packFolder(item.name, item.creator, item.id);
     if (item.kind == themezer::Kind::Splashes)
         return names::splashFile(item.name, item.creator, item.id);
-    return names::themeFile(item.name, item.creator, item.target, item.id);
+    return names::themeFile(item.name, item.creator, item.target, item.layout, item.id);
 }
 
 // After a migration renamed files and folders, from and to in order: what was queued from them or installed from them
@@ -100,7 +100,7 @@ void v3Names(std::function<void(bool done)> then)
         }
         else
         {
-            // what each key is now; one two items answer for is left as it is
+            // what each key is now (checkUpdates keeps only the answers of the kind asked); one two items answer for is left as it is
             std::unordered_map<std::string, const themezer::Item*> current;
             std::unordered_set<std::string> twice;
             for (const themezer::Newer& newer : *answers)
@@ -112,7 +112,7 @@ void v3Names(std::function<void(bool done)> then)
             {
                 const std::string key = one.letter + outdated::canonical(one.id);
                 const auto at = current.find(key);
-                if (at == current.end() || twice.count(key) > 0 || themezer::idLetter(at->second->kind) != one.letter)
+                if (at == current.end() || twice.count(key) > 0)
                     continue;
                 const std::string to = one.path.substr(0, one.path.rfind('/') + 1) + nameOf(*at->second);
                 // never in place of another file: with one of that name there, both stay as they are

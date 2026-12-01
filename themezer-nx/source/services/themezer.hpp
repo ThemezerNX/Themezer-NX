@@ -67,6 +67,7 @@ struct Item
     int downloads = 0;
     int saves = 0;
     int target = -1; // themes: the part of the HOME Menu
+    std::string layout; // themes: "<layout> by <its creator>" as the server puts it in the file name, empty without one
     Preview preview;
     std::vector<Item> themes; // packs
     std::string packId;
@@ -75,6 +76,13 @@ struct Item
     // A remote install (a temporary ID for a file somewhere else): only its name, author, date, target and download.
     bool remote = false;
 };
+
+// Whether an item answers the question asked by this key ("T1E93D"): its kind is the key's letter. The canonical ID
+// wins over the letter, so "P1E93D" can be answered with a theme, which isn't what was asked about.
+inline bool answers(const std::string& key, const Item& item)
+{
+    return key.front() == idLetter(item.kind);
+}
 
 struct Query
 {

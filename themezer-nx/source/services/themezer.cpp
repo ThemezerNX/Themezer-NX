@@ -36,7 +36,7 @@ constexpr const char* kSortLabels[][2] = {
 
 #define THEME_FIELDS                                                                                                  \
     "hexId creator{username} name description createdAt updatedAt downloadCount saveCount target "                   \
-    "screenshotThumbHash screenshotPreview{hdUrl thumbUrl} downloadUrl"
+    "layout{name creator{username}} screenshotThumbHash screenshotPreview{hdUrl thumbUrl} downloadUrl"
 #define SPLASH_FIELDS                                                                                                 \
     "hexId creator{username} name description createdAt updatedAt downloadCount saveCount previewThumbHash "          \
     "preview{hdUrl thumbUrl} downloadUrl"
@@ -68,10 +68,10 @@ constexpr const char* kLookupQuery =
 // asked in a field of its own (outdated::fields), which spreads this.
 constexpr const char* kCheckUpdatesFragment =
     "fragment F on SwitchUpdatedItem{__typename "
-    "... on SwitchTheme{hexId name creator{username} target updatedAt downloadUrl} "
+    "... on SwitchTheme{hexId name creator{username} target layout{name creator{username}} updatedAt downloadUrl} "
     "... on SwitchSplash{hexId name creator{username} updatedAt downloadUrl} "
     "... on SwitchPack{hexId name creator{username} updatedAt downloadUrl "
-    "themes{hexId name creator{username} target updatedAt downloadUrl}}}";
+    "themes{hexId name creator{username} target layout{name creator{username}} updatedAt downloadUrl}}}";
 
 struct JsonDeleter
 {
@@ -121,6 +121,8 @@ Item parseTheme(const cJSON* node)
     item.kind = Kind::Themes;
     common(item, node);
     item.target = targetFromApi(string(node, "target").c_str());
+    if (const cJSON* layout = get(node, "layout"); cJSON_IsObject(layout))
+        item.layout = string(layout, "name") + " by " + string(get(layout, "creator"), "username");
     item.preview = preview(node, "screenshotPreview", "screenshotThumbHash");
     if (const cJSON* pack = get(node, "pack"); cJSON_IsObject(pack))
     {
@@ -412,7 +414,7 @@ std::expected<std::vector<Newer>, Error> checkUpdates(const std::vector<outdated
             {
                 if (auto item = parseNode(node))
                 {
-                    if (queries[at].key.front() == idLetter(item->kind))
+                    if (answers(queries[at].key, *item))
                         newer.push_back({queries[at].key, std::move(*item)});
                 }
             }

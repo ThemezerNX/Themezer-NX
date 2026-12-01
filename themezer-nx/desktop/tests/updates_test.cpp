@@ -87,7 +87,10 @@ std::expected<std::vector<Newer>, Error> checkUpdates(const std::vector<outdated
     for (const outdated::Query& query : queries)
     {
         for (themezer::Item& item : answer(query))
-            out.push_back({query.key, std::move(item)});
+        {
+            if (themezer::answers(query.key, item)) // the real one's filter
+                out.push_back({query.key, std::move(item)});
+        }
     }
     return out;
 }
@@ -287,7 +290,11 @@ std::vector<themezer::Item> v3Answer(const outdated::Query& query)
     using themezer::Kind;
     assert(query.version == "1");
     if (query.key == "T25AD")
-        return {item(Kind::Themes, "196D9", "Forest", "soulsart", 0)};
+    {
+        themezer::Item theme = item(Kind::Themes, "196D9", "Forest", "soulsart", 0);
+        theme.layout = "JAG Layout by migush";
+        return {theme};
+    }
     if (query.key == "S25AD")
         return {item(Kind::Splashes, "1EB6B", "Sky", "me")};
     if (query.key == "T3C") // not the kind asked about
@@ -323,7 +330,7 @@ void v3Names()
     assert(asked.size() == 1 && asked[0].size() == 4);
 
     // the same old ID as a theme and as a splash: each by its letter
-    assert(!exists(theme) && exists(root + "Forest by soulsart (Home Menu) (Themezer-196D9).nxtheme"));
+    assert(!exists(theme) && exists(root + "Forest by soulsart (Home Menu, JAG Layout by migush) (Themezer-196D9).nxtheme"));
     assert(!exists(splash) && exists(root + "Sky by me (Themezer-1EB6B).bmp"));
     // answered as another kind: stays
     assert(exists(wrongKind) && !exists(root + "Lake by me (Themezer-3D)"));

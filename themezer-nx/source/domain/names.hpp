@@ -55,7 +55,8 @@ std::string safe(std::string_view name);
 
 // The names Themezer gives, for a download that doesn't say: a theme's (no ID: a remote install), a splash's, and a
 // pack's folder (its zip's, unpacked).
-std::string themeFile(std::string_view name, std::string_view author, int target, std::string_view id);
+std::string themeFile(std::string_view name, std::string_view author, int target, std::string_view layout,
+                      std::string_view id);
 std::string splashFile(std::string_view name, std::string_view author, std::string_view id);
 std::string packFolder(std::string_view name, std::string_view author, std::string_view id);
 // A file's or folder's name (not a path) with the letter dropped from its Themezer ID: "(Themezer-T1E93D)" is

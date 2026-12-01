@@ -95,7 +95,7 @@ int main()
     assert(fromDisposition("attachment; filename=\"../../evil:name?.nxtheme\"") == "evilname.nxtheme");
     assert(fromDisposition("inline") == "");
 
-    is(file(tz::names::themeFile("Forest", "soulsart", 1, "1E93E").c_str()), "Forest", "soulsart", 1, "1E93E");
+    is(file(tz::names::themeFile("Forest", "soulsart", 1, "", "1E93E").c_str()), "Forest", "soulsart", 1, "1E93E");
     is(file(tz::names::splashFile("cat", "me", "1EB6B").c_str()), "cat", "me", -1, "1EB6B");
     assert(tz::names::parseFolder(tz::names::packFolder("Pixel Forest", "soulsart", "1E93C"), pack));
     is(pack, "Pixel Forest", "soulsart", -1, "1E93C");
@@ -114,7 +114,10 @@ int main()
            "Yoshi by Nintendo (Player Select) (Themezer Remote Install).nxtheme");
     assert(plainId("Far by Away (remote-splash-R12AB).bmp") == "Far by Away (remote-splash-R12AB).bmp");
     assert(plainId("cool theme.nxtheme") == "cool theme.nxtheme");
-    assert(tz::names::themeFile("Forest", "soulsart", 1, "1E93E") == "Forest by soulsart (Lockscreen) (Themezer-1E93E).nxtheme");
+    assert(tz::names::themeFile("Forest", "soulsart", 1, "", "1E93E") == "Forest by soulsart (Lockscreen) (Themezer-1E93E).nxtheme");
+    // the layout after the part, as the server's contract has it ("downloads switch theme")
+    assert(tz::names::themeFile("Midnight Home", "seed-owner", 0, "Minimal Home by seed-admin", "T1") ==
+           "Midnight Home by seed-owner (Home Menu, Minimal Home by seed-admin) (Themezer-T1).nxtheme");
     assert(tz::names::splashFile("cat", "me", "1EB6B") == "cat by me (Themezer-1EB6B).bmp");
 
     // One provenance reader, independent of case and copy suffixes; the last real tag wins.
