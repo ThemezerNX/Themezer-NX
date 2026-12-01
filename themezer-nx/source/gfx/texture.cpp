@@ -45,11 +45,11 @@ unsigned glError()
 // Textures of pictures let go of, kept to be filled again by the next picture of their size. The GPU's buffers come
 // from the heap (mesa's nouveau_bo_new: memalign), so a texture made and freed for every card scrolled past left the
 // heap in pieces, and after a while a 426x240 one (GL error 0x505) or a full-screen one found no piece big enough with
-// most of it free. Kept, a card's preview (always 426x240, the SD card's too) and the full screen's reuse theirs; a
-// local page's 800x450 is the one other big spare.
-constexpr size_t kTinySpares = 32; // under 128x128: the placeholders' (ThumbHash, 32x18 mostly)
-constexpr size_t kSpares = 24;     // up to 640x360: the cards'
-constexpr size_t kBigSpares = 1;   // larger: a local page's 800x450 (the full screen's own is kept besides)
+// most of it free. Kept, a card's preview (always 426x240, the SD card's too) and the full screen's reuse theirs.
+// Only textures of a few fixed sizes are kept: kept textures of every size (text lines, placeholders) left the heap in
+// more pieces, not fewer (run 14: the largest block down to 64 KB).
+constexpr size_t kSpares = 24;    // up to 640x360: the cards'
+constexpr size_t kBigSpares = 1;  // larger: the full screen's
 constexpr int kBigPixels = 640 * 360;
 std::vector<SDL_Texture*> spares;
 // The full screen's own, made at the start while the heap is whole and never let go: its texture (in spares while no
@@ -124,16 +124,15 @@ Picture::~Picture()
         spares.push_back(texture_);
         return;
     }
-    // kept up to a number for each kind of size: tiny, a card's, big (the reserved one aside, which doesn't count)
-    const auto kind = [](int pixels) { return pixels < 128 * 128 ? 0 : pixels <= kBigPixels ? 1 : 2; };
-    const int mine = kind(width_ * height_);
-    const size_t kept = static_cast<size_t>(std::count_if(spares.begin(), spares.end(), [&](SDL_Texture* spare) {
+    const bool big = width_ * height_ > kBigPixels;
+    // big spares besides the reserved one, which doesn't take another's place
+    const size_t kept = static_cast<size_t>(std::count_if(spares.begin(), spares.end(), [](SDL_Texture* spare) {
         int w = 0, h = 0;
         SDL_QueryTexture(spare, nullptr, nullptr, &w, &h);
-        return spare != fullTexture && kind(w * h) == mine;
+        return spare != fullTexture && w * h > kBigPixels;
     }));
-    constexpr size_t kLimits[] = {kTinySpares, kSpares, kBigSpares};
-    if (kept < kLimits[mine])
+    const bool tiny = width_ * height_ < 128 * 128; // a placeholder's: cheap to make again, and of all sizes
+    if (!tiny && (big ? kept < kBigSpares : spares.size() - kept < kSpares))
         spares.push_back(texture_);
     else
         SDL_DestroyTexture(texture_);

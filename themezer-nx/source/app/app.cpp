@@ -9,6 +9,7 @@
 #include "gfx/text.hpp"
 #include "gfx/texture.hpp"
 #include "domain/installed.hpp"
+#include "domain/library.hpp"
 #include "scenes/actions.hpp"
 #include "scenes/home.hpp"
 #include "services/item_updates.hpp"
@@ -133,6 +134,7 @@ int App::run(const char* self)
         return 1;
     }
     gfx::reserveFullScreen(); // before the heap is in pieces
+    library::reserveDecodePixels();
     gfx::loadIcons();
     gfx::logTextureCost();
 

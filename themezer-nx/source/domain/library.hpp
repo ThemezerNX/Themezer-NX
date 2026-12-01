@@ -56,6 +56,8 @@ std::optional<int64_t> builtAt(const std::string& path);
 // then reuses the same textures (gfx/texture's spares) instead of making ones of its own size. Any thread. nullptr
 // when there's none.
 SDL_Surface* readPreview(const Entry& entry, int maxWidth, bool cover = false);
+// At the start, before the heap is in pieces: the pixels a covered preview is decoded into, kept for good.
+void reserveDecodePixels();
 bool remove(const Entry& entry);
 
 // A file's size and the CRC-32 of its start, which tell files apart without reading them whole; empty when it isn't

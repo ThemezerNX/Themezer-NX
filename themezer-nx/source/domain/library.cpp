@@ -16,7 +16,9 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 
@@ -175,10 +177,40 @@ SDL_Surface* fit(SDL_Surface* surface, int maxWidth)
     return surface;
 }
 
-// The middle of surface at the shape of width x height, stretched to exactly that; takes the surface.
+// Pixels a covered preview is decoded into, kept from the start: a JPEG decoded at turbojpeg's scale took a new block
+// of up to 1.4 MB each time, which after a while of scrolling the heap didn't have with 70 MB free (run 14: "no
+// memory for 480x270, the largest block 384 KB"). One preview at a time has them; another decodes into its own.
+constexpr size_t kDecodePixels = 800 * 450; // a local page's, the largest covered preview
+void* decodePixels = nullptr;
+std::atomic<bool> decodePixelsTaken{false};
+
+// A surface for a decode of width x height: the kept pixels when they're free and big enough, else its own.
+SDL_Surface* decodeSurface(int width, int height, bool mayKeep)
+{
+    if (mayKeep && decodePixels && size_t(width) * height <= kDecodePixels && !decodePixelsTaken.exchange(true))
+    {
+        if (SDL_Surface* kept =
+                SDL_CreateRGBSurfaceWithFormatFrom(decodePixels, width, height, 32, width * 4, SDL_PIXELFORMAT_ABGR8888))
+            return kept;
+        decodePixelsTaken = false;
+    }
+    return SDL_CreateRGBSurfaceWithFormat(0, width, height, 32, SDL_PIXELFORMAT_ABGR8888);
+}
+
+// Frees a surface decodeSurface made, giving the kept pixels back when they were its.
+void freeDecoded(SDL_Surface* surface)
+{
+    const bool kept = surface && surface->pixels == decodePixels;
+    SDL_FreeSurface(surface);
+    if (kept)
+        decodePixelsTaken = false;
+}
+
+// The middle of surface at the shape of width x height, stretched to exactly that: a new surface of its own. Takes the
+// surface (freeDecoded).
 SDL_Surface* covered(SDL_Surface* surface, int width, int height)
 {
-    if (!surface || (surface->w == width && surface->h == height))
+    if (!surface || (surface->w == width && surface->h == height && surface->pixels != decodePixels))
         return surface;
     SDL_Rect from{0, 0, surface->w, surface->h};
     if (int64_t{surface->w} * height > int64_t{surface->h} * width)
@@ -193,7 +225,7 @@ SDL_Surface* covered(SDL_Surface* surface, int width, int height)
         SDL_FreeSurface(out);
         out = nullptr;
     }
-    SDL_FreeSurface(surface);
+    freeDecoded(surface);
     return out;
 }
 
@@ -201,7 +233,7 @@ SDL_Surface* covered(SDL_Surface* surface, int width, int height)
 // A JPEG decoded already shrunk by the largest of libjpeg-turbo's factors that leaves it no narrower than maxWidth,
 // in the pictures' format: a theme's 1280x720 screenshot took 2.7 MB for the decode and 3.6 MB more for its
 // conversion before it was shrunk to a card's, which album mode's heap, its free memory in pieces, didn't always have.
-SDL_Surface* decodeJpeg(const uint8_t* data, size_t size, int maxWidth, std::string& why)
+SDL_Surface* decodeJpeg(const uint8_t* data, size_t size, int maxWidth, bool mayKeep, std::string& why)
 {
     tjhandle decoder = tjInitDecompress();
     if (!decoder)
@@ -226,7 +258,7 @@ SDL_Surface* decodeJpeg(const uint8_t* data, size_t size, int maxWidth, std::str
                 best = f;
         }
         const int w = TJSCALED(width, best), h = TJSCALED(height, best);
-        surface = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ABGR8888);
+        surface = decodeSurface(w, h, mayKeep);
         if (!surface)
             why = "no memory for " + std::to_string(w) + "x" + std::to_string(h) + ", the largest block " +
                   std::to_string(log::largestBlock() / 1024) + " KB";
@@ -234,7 +266,7 @@ SDL_Surface* decodeJpeg(const uint8_t* data, size_t size, int maxWidth, std::str
                                static_cast<unsigned char*>(surface->pixels), w, surface->pitch, h, TJPF_RGBA, 0) != 0)
         {
             why = tjGetErrorStr2(decoder);
-            SDL_FreeSurface(surface);
+            freeDecoded(surface);
             surface = nullptr;
         }
     }
@@ -363,6 +395,12 @@ std::optional<int64_t> builtAt(const std::string& path)
     return outdated::millisOfId(idText(path));
 }
 
+void reserveDecodePixels()
+{
+    decodePixels = std::malloc(kDecodePixels * 4);
+    log::info("Preview decodes: %zu KB kept", decodePixels ? kDecodePixels * 4 / 1024 : 0);
+}
+
 SDL_Surface* readPreview(const Entry& entry, int maxWidth, bool cover)
 {
     const auto done = [&](SDL_Surface* fitted) { return cover ? covered(fitted, maxWidth, maxWidth * 9 / 16) : fitted; };
@@ -377,8 +415,9 @@ SDL_Surface* readPreview(const Entry& entry, int maxWidth, bool cover)
             return nullptr;
 #ifndef TZ_DESKTOP
         std::string why;
-        if (SDL_Surface* shrunk = decodeJpeg(jpeg->data(), jpeg->size(), maxWidth, why))
-            return done(fit(shrunk, maxWidth));
+        // covered, straight from the kept pixels to the card's size: no new block but the picture's own
+        if (SDL_Surface* shrunk = decodeJpeg(jpeg->data(), jpeg->size(), maxWidth, cover, why))
+            return cover ? covered(shrunk, maxWidth, maxWidth * 9 / 16) : fit(shrunk, maxWidth);
         log::warn("Preview of %.80s: %s", entry.path.c_str(), why.c_str());
         return nullptr;
 #else
