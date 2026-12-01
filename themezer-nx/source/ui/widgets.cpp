@@ -232,27 +232,61 @@ void HintBar::draw(const std::vector<Hint>& hints, float alpha, Color accent)
         order.push_back(&hint);
     std::stable_sort(order.begin(), order.end(),
                      [](const Hint* a, const Hint* b) { return hintRank(a->key) < hintRank(b->key); });
-    auto keyWidth = [&](const Hint& hint) {
-        return std::round(hintWidth(hint.key, hint.label) + 2 * kKeyPadding + (hint.key == key::kA ? 24 : 0));
+    // translations run long: when the hints don't fit, the longest labels are cut short to the same width, the others
+    // keep theirs (as the 3DS app does)
+    std::vector<std::string> labels;
+    for (const Hint* hint : order)
+        labels.push_back(hint->label);
+    auto keyWidth = [&](size_t i) {
+        return std::round(hintWidth(order[i]->key, labels[i]) + 2 * kKeyPadding + (order[i]->key == key::kA ? 24 : 0));
     };
     float total = 0;
-    for (const Hint* hint : order)
-        total += keyWidth(*hint) + kHintGap;
+    for (size_t i = 0; i < order.size(); ++i)
+        total += keyWidth(i) + kHintGap;
+    if (const float room = metric::kWidth - 2 * kHintMargin + kHintGap; total > room)
+    {
+        // what the labels may take, all told, and then the widest each may be
+        float left = room - total;
+        std::vector<float> widths;
+        for (size_t i = 0; i < order.size(); ++i)
+        {
+            widths.push_back(textWidth(labels[i], metric::kTextSmall));
+            left += widths.back();
+        }
+        std::vector<float> sorted = widths;
+        std::sort(sorted.begin(), sorted.end());
+        float cap = 0;
+        for (size_t i = 0; i < sorted.size(); ++i)
+        {
+            cap = std::floor(left / static_cast<float>(sorted.size() - i));
+            if (sorted[i] > cap)
+                break;
+            left -= sorted[i];
+        }
+        total = 0;
+        for (size_t i = 0; i < order.size(); ++i)
+        {
+            if (widths[i] > cap)
+                labels[i] = ellipsize(labels[i], std::max(cap, 0.0f), metric::kTextSmall);
+            total += keyWidth(i) + kHintGap;
+        }
+    }
     float x = metric::kWidth - kHintMargin - (total - kHintGap);
     left_ = x;
     const float top = std::round(y_ + (height_ - kKeyHeight - kKeyLip) / 2);
     const bool justPressed = time() - pressedAt_ < kPressTime;
-    for (const Hint* hint : order)
+    for (size_t i = 0; i < order.size(); ++i)
     {
+        const Hint* hint = order[i];
         const bool primary = hint->key == key::kA;
-        const float width = keyWidth(*hint);
+        const float width = keyWidth(i);
         const bool down =
             (justPressed && hint->key == pressedKey_) || (held_ & hint->key) || hint->key == touchedKey_;
         const Color face = primary ? accent : color::kSurfaceHigh;
         const Color ink = primary ? color::kOnAccent : color::kText;
         const float keyTop = drawKey(x, top, width, kKeyHeight, face, down);
-        const float content = hintWidth(hint->key, hint->label);
-        drawHint(hint->key, hint->label, x + std::round((width - content) / 2), keyTop + kKeyHeight / 2, ink, ink);
+        const float content = hintWidth(hint->key, labels[i]);
+        drawHint(hint->key, labels[i], x + std::round((width - content) / 2), keyTop + kKeyHeight / 2, ink, ink);
         spots_.push_back({x - kHintGap / 2, width + kHintGap, hint->key});
         x += width + kHintGap;
     }

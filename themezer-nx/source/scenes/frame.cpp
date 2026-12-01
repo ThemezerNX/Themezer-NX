@@ -456,13 +456,14 @@ namespace
 constexpr float kInset = 10;
 constexpr float kPreviewRadius = 10;
 
-// A small pill over the preview's bottom left: what part of the HOME Menu, how many themes.
-void chip(std::string_view text, float x, float bottom)
+// A small pill over the preview's bottom left: what part of the HOME Menu, how many themes. Cut short to room.
+void chip(std::string_view text, float x, float bottom, float room)
 {
     const float height = 32;
-    const float width = textWidth(text, metric::kTextSmall) + 24;
+    const std::string shown = ellipsize(text, room - 24, metric::kTextSmall);
+    const float width = textWidth(shown, metric::kTextSmall) + 24;
     roundedRect(x, bottom - height, width, height, height / 2, rgba(12, 10, 9, 190));
-    drawText(text, x + 12, textTop(bottom - height / 2, metric::kTextSmall), metric::kTextSmall, color::kText);
+    drawText(shown, x + 12, textTop(bottom - height / 2, metric::kTextSmall), metric::kTextSmall, color::kText);
 }
 
 float badgeWidth(Badge which)
@@ -512,7 +513,7 @@ void overlay(const std::string& text, Badge which, float x, float y, float w, fl
     if (update)
         updateMarker(x + inset, y + inset, w - 2 * inset - (which == Badge::None ? 0 : badgeWidth(which) + 8), accent);
     if (!text.empty())
-        chip(text, x + inset, y + h - inset);
+        chip(text, x + inset, y + h - inset, w - 2 * inset);
 }
 
 void highlight(float x, float y, float w, float h, bool down, Accent accent)
