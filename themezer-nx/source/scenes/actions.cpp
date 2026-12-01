@@ -57,7 +57,8 @@ void showError(const std::string& title, const themezer::Error& error, bool warn
         ui::toast(tr("Cancelled"));
         return;
     }
-    log::error("shown: %s: %s (%s)", themezer::kindName(error.kind), error.message.c_str(), error.detail.c_str());
+    // the kind and detail, English: the message is in the player's language
+    log::error("shown: %s (%s)", themezer::kindName(error.kind), error.detail.c_str());
     std::vector<ui::DialogButton> buttons{{tr("OK"), nullptr, false, ui::key::kA | ui::key::kB}};
     if (error.kind == themezer::ErrorKind::OutOfMemory)
         log::logMemory();

@@ -68,7 +68,7 @@ void Config::save() const
     const std::string text = std::string(printed) + "\n";
     cJSON_free(printed);
     if (auto saved = files::write(kPath, {reinterpret_cast<const uint8_t*>(text.data()), text.size()}); !saved)
-        log::error("Settings: %s (%s)", saved.error().message.c_str(), saved.error().detail.c_str());
+        log::error("Settings: %s (%s)", themezer::kindName(saved.error().kind), saved.error().detail.c_str());
 }
 
 } // namespace tz

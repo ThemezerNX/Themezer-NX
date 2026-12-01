@@ -130,7 +130,7 @@ void BrowsePage::fetchMore()
             fetching_ = false;
             if (!result)
             {
-                log::info("Page %d failed: %s (%s)", query_.page + 1, result.error().message.c_str(),
+                log::info("Page %d failed: %s (%s)", query_.page + 1, themezer::kindName(result.error().kind),
                             result.error().detail.c_str());
                 if (items_.empty())
                 {

@@ -97,7 +97,8 @@ void v3Names(std::function<void(bool done)> then)
         const bool done = answers.has_value();
         if (!answers)
         {
-            log::info("Themezer-NX 3's names: kept for now (%s)", answers.error().message.c_str());
+            log::info("Themezer-NX 3's names: kept for now (%s: %s)", themezer::kindName(answers.error().kind),
+                      answers.error().detail.c_str());
         }
         else
         {

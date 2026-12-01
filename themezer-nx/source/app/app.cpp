@@ -185,7 +185,7 @@ int App::run(const char* self)
                     return;
                 itemupdates::check([](const std::expected<size_t, themezer::Error>& found) {
                     if (!found)
-                        log::warn("Item updates: %s (%s)", found.error().message.c_str(), found.error().detail.c_str());
+                        log::warn("Item updates: %s (%s)", themezer::kindName(found.error().kind), found.error().detail.c_str());
                     else if (*found > 0)
                         ui::toast(trn("{} item on the SD card has an update", "{} items on the SD card have updates",
                                       *found));

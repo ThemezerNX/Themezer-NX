@@ -144,7 +144,7 @@ void save()
     if (!printed)
         return;
     if (auto saved = files::write(kRecord, {reinterpret_cast<const uint8_t*>(printed), std::strlen(printed)}); !saved)
-        log::error("Installed record: %s (%s)", saved.error().message.c_str(), saved.error().detail.c_str());
+        log::error("Installed record: %s (%s)", themezer::kindName(saved.error().kind), saved.error().detail.c_str());
     cJSON_free(printed);
 }
 
