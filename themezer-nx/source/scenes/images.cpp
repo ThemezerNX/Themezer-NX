@@ -125,6 +125,7 @@ std::shared_ptr<gfx::Picture> Images::load(const std::string& key, std::function
             if (!surface)
             {
                 log::warn("Picture %.80s: not downloaded or decoded", safeKey.c_str());
+                ++images.failures_;
                 images.makeRoom(); // a big one may not have had the memory to decode
             }
             // room first: off-screen textures go before a new one is made (this entry, still requested, stays)
@@ -135,6 +136,7 @@ std::shared_ptr<gfx::Picture> Images::load(const std::string& key, std::function
             if (surface && !it->second.picture)
             {
                 log::warn("Picture %.80s: no texture", safeKey.c_str());
+                ++images.failures_;
                 images.tight_ = true;
             }
             it->second.failed = !it->second.picture;

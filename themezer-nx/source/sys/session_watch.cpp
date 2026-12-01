@@ -342,6 +342,11 @@ void phase(const char* name)
     phaseSince = nowMs();
 }
 
+bool watchdogRunning()
+{
+    return watching;
+}
+
 void holdWatch(bool hold)
 {
     held += hold ? 1 : -1;

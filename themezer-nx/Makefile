@@ -39,6 +39,10 @@ ifeq ($(filter command line environment,$(origin APP_VERSION)),)
     APP_VERSION := $(LAST_VERSION)-dev
   endif
 endif
+# A development build (a version with -dev) has the autopilot (source/app/autopilot.hpp) in it; a release never does.
+ifneq ($(findstring -dev,$(APP_VERSION)),)
+  DEFINES += -DTZ_DEVTOOLS
+endif
 
 TARGET		:=	$(notdir $(CURDIR))
 BUILD		:=	build

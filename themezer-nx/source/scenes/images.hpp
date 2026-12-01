@@ -28,6 +28,8 @@ public:
     void tick();
     // For a big picture coming (full screen): for the next few seconds only what's on the screen is kept.
     void makeRoom();
+    // Pictures that didn't download, decode or become a texture so far.
+    size_t failures() const { return failures_; }
     void clear();
 
 private:
@@ -46,6 +48,7 @@ private:
     void keepCaps(float now, bool tight);
     bool tight_ = false; // a texture failed: the next tick lets go of all it can
     float roomUntil_ = 0;
+    size_t failures_ = 0;
     float lastSweep_ = 0;
 };
 

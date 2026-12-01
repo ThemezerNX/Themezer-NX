@@ -1,0 +1,328 @@
+#ifdef TZ_DEVTOOLS
+
+#include "app/autopilot.hpp"
+
+#include "domain/autopilot_script.hpp"
+#include "gfx/text.hpp"
+#include "gfx/texture.hpp"
+#include "scenes/images.hpp"
+#include "services/themezer.hpp"
+#include "sys/files.hpp"
+#include "sys/jobs.hpp"
+#include "sys/log.hpp"
+#include "sys/session.hpp"
+
+#include <switch.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <ctime>
+#include <malloc.h>
+#include <map>
+#include <sys/stat.h>
+
+namespace tz::autopilot
+{
+
+namespace
+{
+
+constexpr const char* kScriptPath = "/Themes/ThemezerNX/autopilot.txt";
+constexpr const char* kReportPath = "/Themes/ThemezerNX/autopilot-report.txt";
+// outside /Themes, so the library never lists what it downloads and no file of the user's is touched
+constexpr const char* kDownloadFolder = "/switch/.themezer-nx-autopilot";
+constexpr double kStatsSeconds = 5;
+constexpr double kStallMs = 1000; // a frame this long fails its step
+
+struct Outcome
+{
+    int runs = 0;
+    int failed = 0;
+    double worstMs = 0;
+    std::string lastFailure;
+};
+
+Script script;
+size_t current = 0;
+int stepFrame = 0; // frames into the current step
+bool running = false;
+bool quit = false;
+uint64_t held = 0;
+std::vector<std::optional<std::string>> typed;
+
+u64 startTick = 0, lastTick = 0, windowTick = 0;
+int loops = 1;
+// the step being run: its name, and what it had seen when it began
+std::string stepName = "start";
+size_t stepTextures = 0, stepPictures = 0;
+double stepWorstMs = 0;
+std::string stepFailure;
+std::map<std::string, Outcome> outcomes;
+std::vector<std::string> order; // steps in the order they first ran
+
+// this window of kStatsSeconds, and the whole run
+int windowFrames = 0;
+double windowMs = 0, windowWorstMs = 0;
+double worstMs = 0;
+std::string worstStep;
+size_t peakPictures = 0, peakBytes = 0, peakLines = 0;
+
+// a download: 0 none, 1 under way, 2 done, 3 failed (set on the main thread, from the job's post)
+int downloading = 0;
+std::string downloadError;
+
+double secondsSince(u64 tick)
+{
+    return static_cast<double>(armTicksToNs(armGetSystemTick() - tick)) / 1e9;
+}
+
+void endStep()
+{
+    if (stepName.empty())
+        return;
+    const auto textures = gfx::textureStats().failures, pictures = scenes::images().failures();
+    if (textures > stepTextures)
+        stepFailure = std::to_string(textures - stepTextures) + " textures not made";
+    else if (pictures > stepPictures)
+        stepFailure = std::to_string(pictures - stepPictures) + " pictures not loaded";
+    else if (stepWorstMs >= kStallMs && stepFailure.empty())
+        stepFailure = "a frame of " + std::to_string(static_cast<int>(stepWorstMs)) + " ms";
+    auto [it, added] = outcomes.try_emplace(stepName);
+    if (added)
+        order.push_back(stepName);
+    Outcome& outcome = it->second;
+    ++outcome.runs;
+    outcome.worstMs = std::max(outcome.worstMs, stepWorstMs);
+    if (!stepFailure.empty())
+    {
+        ++outcome.failed;
+        outcome.lastFailure = stepFailure;
+        log::warn("autopilot: step %s failed: %s", stepName.c_str(), stepFailure.c_str());
+    }
+}
+
+void beginStep(std::string name)
+{
+    endStep();
+    stepName = std::move(name);
+    stepTextures = gfx::textureStats().failures;
+    stepPictures = scenes::images().failures();
+    stepWorstMs = 0;
+    stepFailure.clear();
+}
+
+void writeReport(bool finished)
+{
+    std::string text = "Themezer-NX autopilot report\nversion " APP_VERSION "\n";
+    char line[256];
+    std::snprintf(line, sizeof(line), "status: %s after %.1f minutes, loop %d\n",
+                  finished ? "finished" : "running (a stall watchdog trip or a crash stops it here)",
+                  secondsSince(startTick) / 60, loops);
+    text += line;
+    std::snprintf(line, sizeof(line),
+                  "worst frame: %.0f ms (%s)\npeak: %zu pictures (%zu KB), %zu text lines\n"
+                  "textures not made: %zu, pictures not loaded: %zu\nwatchdog: %s\nsteps:\n",
+                  worstMs, worstStep.c_str(), peakPictures, peakBytes / 1024, peakLines,
+                  gfx::textureStats().failures, scenes::images().failures(),
+                  session::watchdogRunning() ? "running, no trip" : "not running");
+    text += line;
+    bool allPassed = true;
+    for (const std::string& name : order)
+    {
+        const Outcome& outcome = outcomes[name];
+        allPassed = allPassed && outcome.failed == 0;
+        std::snprintf(line, sizeof(line), "%s %s: %d runs, %d failed, worst frame %.0f ms%s%s\n",
+                      outcome.failed ? "FAIL" : "PASS", name.c_str(), outcome.runs, outcome.failed, outcome.worstMs,
+                      outcome.failed ? "; last: " : "", outcome.lastFailure.c_str());
+        text += line;
+    }
+    text += allPassed ? "result: PASS\n" : "result: FAIL\n";
+    if (!files::write(kReportPath, {reinterpret_cast<const uint8_t*>(text.data()), text.size()}))
+        log::warn("autopilot: couldn't write %s", kReportPath);
+}
+
+void logStats()
+{
+    const auto textures = gfx::textureStats();
+    const struct mallinfo heap = mallinfo();
+    log::info("autopilot: %d frames, average %.1f ms, worst %.0f ms; %zu pictures (%zu KB), %zu text lines, %zu spare; "
+              "heap %zu KB free; textures not made %zu, pictures not loaded %zu; watchdog %s",
+              windowFrames, windowFrames ? windowMs / windowFrames : 0.0, windowWorstMs, textures.pictures,
+              textures.bytes / 1024, gfx::textLineCount(), textures.spares, static_cast<size_t>(heap.fordblks) / 1024,
+              textures.failures, scenes::images().failures(), session::watchdogRunning() ? "running" : "off");
+    windowFrames = 0;
+    windowMs = windowWorstMs = 0;
+}
+
+void startDownload(const std::string& kindName)
+{
+    downloading = 1;
+    downloadError.clear();
+    jobs::run(jobs::Lane::Network, [kindName] {
+        themezer::Query query;
+        query.kind = kindName == "packs"    ? themezer::Kind::Packs
+                     : kindName == "themes" ? themezer::Kind::Themes
+                                            : themezer::Kind::Splashes;
+        query.page = 1;
+        std::string error;
+        if (auto page = themezer::fetchPage(query, CancelToken{}); !page)
+            error = page.error().message;
+        else if (page->items.empty() || page->items[0].downloadUrl.empty())
+            error = "nothing to download";
+        else
+        {
+            const themezer::Item& item = page->items[0];
+            mkdir(kDownloadFolder, 0777);
+            const std::string path = std::string(kDownloadFolder) + "/" + kindName + "-" + item.id;
+            if (auto saved = themezer::download(item.downloadUrl, path, CancelToken{}, nullptr); !saved)
+                error = saved.error().message;
+            else
+                log::info("autopilot: downloaded %s %s to %s", kindName.c_str(), item.id.c_str(), path.c_str());
+        }
+        jobs::post([error] {
+            downloadError = error;
+            downloading = error.empty() ? 2 : 3;
+        });
+    });
+}
+
+void finish()
+{
+    endStep();
+    stepName.clear();
+    running = false;
+    writeReport(true);
+    log::info("autopilot: done, report in %s", kReportPath);
+    quit = true;
+}
+
+// Runs the steps that take no time; false when the script is over.
+bool runInstant()
+{
+    while (current < script.steps.size())
+    {
+        const Step& step = script.steps[current];
+        if (step.kind == Step::Kind::Name)
+            beginStep(step.text);
+        else if (step.kind == Step::Kind::Type)
+            typed.push_back(step.text == "-" ? std::nullopt : std::optional<std::string>(step.text));
+        else if (step.kind == Step::Kind::Stats)
+            logStats();
+        else if (step.kind == Step::Kind::Quit)
+            return false;
+        else
+            return true;
+        ++current;
+    }
+    if (script.minutes > 0 && secondsSince(startTick) < script.minutes * 60.0)
+    {
+        current = 0;
+        ++loops;
+        log::info("autopilot: loop %d", loops);
+        return runInstant();
+    }
+    return false;
+}
+
+} // namespace
+
+void start()
+{
+    FILE* file = std::fopen(kScriptPath, "rb");
+    if (!file)
+        return;
+    std::string text;
+    char block[4096];
+    for (size_t count; (count = std::fread(block, 1, sizeof(block), file)) > 0 && text.size() < 256 * 1024;)
+        text.append(block, count);
+    std::fclose(file);
+    script = parse(text);
+    for (const std::string& error : script.errors)
+        log::warn("autopilot: not a command, %s", error.c_str());
+    running = !script.steps.empty();
+    log::info("autopilot: %zu steps, %d minutes", script.steps.size(), script.minutes);
+    startTick = lastTick = windowTick = armGetSystemTick();
+    beginStep("start");
+}
+
+void frame()
+{
+    if (!running)
+        return;
+    // the frame that just ended
+    const u64 now = armGetSystemTick();
+    const double ms = static_cast<double>(armTicksToNs(now - lastTick)) / 1e6;
+    lastTick = now;
+    ++windowFrames;
+    windowMs += ms;
+    windowWorstMs = std::max(windowWorstMs, ms);
+    stepWorstMs = std::max(stepWorstMs, ms);
+    if (ms > worstMs)
+    {
+        worstMs = ms;
+        worstStep = stepName;
+    }
+    const auto textures = gfx::textureStats();
+    peakPictures = std::max(peakPictures, textures.pictures);
+    peakBytes = std::max(peakBytes, textures.bytes);
+    peakLines = std::max(peakLines, gfx::textLineCount());
+    if (secondsSince(windowTick) >= kStatsSeconds)
+    {
+        windowTick = now;
+        logStats();
+        writeReport(false);
+    }
+
+    held = 0;
+    if (!runInstant())
+    {
+        finish();
+        return;
+    }
+    const Step& step = script.steps[current];
+    if (step.kind == Step::Kind::Download)
+    {
+        if (downloading == 0)
+            startDownload(step.text);
+        if (downloading == 1)
+            return;
+        if (downloading == 3)
+            stepFailure = "download " + step.text + ": " + downloadError;
+        downloading = 0;
+        ++current;
+        return;
+    }
+    if (step.kind == Step::Kind::Hold)
+        held = step.keys;
+    if (++stepFrame >= step.frames)
+    {
+        stepFrame = 0;
+        ++current;
+    }
+}
+
+uint64_t keys()
+{
+    return held;
+}
+
+bool answers(std::optional<std::string>& answer)
+{
+    if (!running)
+        return false;
+    // never the system's keyboard while the script runs: no one is there to close it
+    answer = typed.empty() ? std::nullopt : typed.front();
+    if (!typed.empty())
+        typed.erase(typed.begin());
+    log::info("autopilot: the keyboard answers %s", answer ? answer->c_str() : "(cancel)");
+    return true;
+}
+
+bool quitting()
+{
+    return quit;
+}
+
+} // namespace tz::autopilot
+
+#endif

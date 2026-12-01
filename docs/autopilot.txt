@@ -1,0 +1,107 @@
+# Themezer-NX autopilot: a stress run for development builds (a version with -dev).
+# Copy to /Themes/ThemezerNX/autopilot.txt and start the build; it drives itself, logs stats every 5 s and writes
+# /Themes/ThemezerNX/autopilot-report.txt. Commands: themezer-nx/source/domain/autopilot_script.hpp.
+# Each pass ends where it began (the SD card's packs), so loop can start it over.
+# On an item's page A installs and on a pack's page X installs all: this script uses only Y (view) and B there.
+loop 20
+
+step start
+wait 180
+press B                 # a dialog left from the last session, if there is one
+wait 30
+press MINUS             # the SD card -> Online
+wait 240
+
+step scroll packs
+repeat 3
+  press DOWN 600        # 10 s held: the grid speeds up
+  wait 30
+  press UP 600
+  wait 30
+end
+
+step open a pack and its picture
+press A
+wait 180
+press Y                 # full screen
+wait 240
+press B
+wait 30
+press B
+wait 60
+
+step search packs
+type zelda              # the keyboard's answer, queued before the press that opens it
+press Y
+wait 240
+press DOWN 120
+wait 30
+press B                 # clears the search
+wait 180
+
+step scroll themes
+press R
+wait 180
+repeat 3
+  press DOWN 600
+  wait 30
+  press UP 600
+  wait 30
+end
+
+step open a theme and its picture
+press A
+wait 180
+press Y
+wait 240
+press B
+wait 30
+press B
+wait 60
+
+step scroll splashes
+press R
+wait 180
+repeat 3
+  press DOWN 600
+  wait 30
+  press UP 600
+  wait 30
+end
+
+step open a splash and its picture
+press A
+wait 180
+press Y
+wait 240
+press B
+wait 30
+press B
+wait 60
+
+step switch tabs fast
+repeat 6
+  press L
+  wait 4
+  press L
+  wait 4
+  press R
+  wait 4
+  press R
+  wait 4
+end
+wait 60
+
+step download one of each
+download packs
+download themes
+download splashes
+
+step back to the SD card
+press L
+wait 30
+press L
+wait 30
+press MINUS
+wait 120
+stats

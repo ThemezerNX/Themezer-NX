@@ -1,5 +1,6 @@
 #include "app/app.hpp"
 
+#include "app/autopilot.hpp"
 #include "sys/log.hpp"
 #include "domain/installs.hpp"
 #include "gfx/draw.hpp"
@@ -178,6 +179,7 @@ int App::run(const char* self)
             });
     });
     scenes_.emplace<scenes::HomeScene>();
+    autopilot::start();
     if (!installs::installerPath())
         scenes::offerInstaller();
 
@@ -207,6 +209,9 @@ int App::run(const char* self)
         updateStatus(dt);
         const Uint64 statused = SDL_GetPerformanceCounter();
         session::phase("input and scenes");
+        autopilot::frame();
+        if (autopilot::quitting())
+            quitting_ = true;
         ui::Input input = reader.read(dt);
         scenes_.update(input, dt);
         ui::updateToasts(dt);

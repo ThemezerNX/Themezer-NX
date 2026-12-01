@@ -47,6 +47,7 @@ constexpr size_t kSpares = 8;
 std::vector<SDL_Texture*> spares;
 size_t liveTextures = 0;
 size_t liveBytes = 0;
+size_t failures = 0;
 
 SDL_Texture* reuse(SDL_Surface* surface)
 {
@@ -74,6 +75,7 @@ SDL_Texture* reuse(SDL_Surface* surface)
 
 void failed(const char* why, int width, int height, unsigned error)
 {
+    ++failures;
 #ifndef TZ_DESKTOP
     const struct mallinfo heap = mallinfo();
     log::warn("Texture %dx%d: %s 0x%x; %zu pictures (%zu KB) and %zu text lines live, %zu spare; heap %zu KB free of "
@@ -143,6 +145,11 @@ std::shared_ptr<Picture> Picture::fromSurface(SDL_Surface* surface)
     }
     SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
     return std::shared_ptr<Picture>(new Picture(texture, width, height));
+}
+
+TextureStats textureStats()
+{
+    return {liveTextures, liveBytes, spares.size(), failures};
 }
 
 void releaseSpareTextures()

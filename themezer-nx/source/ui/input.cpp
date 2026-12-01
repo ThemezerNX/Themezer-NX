@@ -1,5 +1,7 @@
 #include "ui/input.hpp"
 
+#include "app/autopilot.hpp"
+
 #include <cmath>
 
 namespace tz::ui
@@ -28,7 +30,7 @@ Input InputReader::read(float dt)
 {
     padUpdate(&pad_);
     Input input;
-    input.held = padGetButtons(&pad_);
+    input.held = padGetButtons(&pad_) | autopilot::keys();
     input.down = input.held & ~lastHeld_;
     input.repeat = input.down;
     lastHeld_ = input.held;

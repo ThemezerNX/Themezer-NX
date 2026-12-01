@@ -2,6 +2,7 @@
 
 #include "sys/log.hpp"
 #include "app/app.hpp"
+#include "app/autopilot.hpp"
 #include "services/reporter.hpp"
 #include "core/version.hpp"
 #include "domain/installed.hpp"
@@ -544,6 +545,8 @@ bool tookKeyboard()
 
 std::optional<std::string> askText(const char* guide, const std::string& initial, size_t maxLength)
 {
+    if (std::optional<std::string> answer; autopilot::answers(answer))
+        return answer;
     keyboardUp = true;
     SwkbdConfig config;
     if (R_FAILED(swkbdCreate(&config, 0)))

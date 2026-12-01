@@ -46,6 +46,13 @@ private:
 // Destroys the textures kept for reuse; before the renderer goes.
 void releaseSpareTextures();
 
+struct TextureStats
+{
+    size_t pictures, bytes, spares, failures;
+};
+// Live pictures' textures, the spares kept, and how many textures couldn't be made so far.
+TextureStats textureStats();
+
 // Decodes a PNG, JPEG or WebP. Safe on any thread. nullptr when it isn't an image.
 SDL_Surface* decodeImage(const void* data, size_t size);
 // The ThumbHash placeholder (base64), a blurry picture of the image it stands for. Safe on any thread.
