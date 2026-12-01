@@ -22,6 +22,7 @@
 
 #include <SDL2/SDL.h>
 #include <switch.h>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -101,6 +102,12 @@ int App::run(const char* self)
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     log::init();
     log::info("Themezer-NX " APP_VERSION " starting");
+    if (nxlink >= 0)
+    {
+        // never block on nxlink: a stalled socket drops lines instead of holding up the log's writer
+        fcntl(nxlink, F_SETFL, fcntl(nxlink, F_GETFL, 0) | O_NONBLOCK);
+        log::info("nxlink: socket %d, non-blocking", nxlink);
+    }
     nifmInitialize(NifmServiceType_User);
     psmInitialize();
     status_ = readStatus();

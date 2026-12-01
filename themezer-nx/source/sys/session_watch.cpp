@@ -34,7 +34,9 @@ std::atomic<uint64_t> phaseSince{0};
 std::vector<std::string> lastLog; // the last log tail read, under writeMutex
 std::mutex writeMutex, wakeMutex;
 std::condition_variable wake;
-Thread writer;
+Thread writer, watchdog;
+std::atomic<bool> exitRequested{false};
+bool watching = false;
 bool started = false, available = true, exitLocked = false;
 AppletHookCookie hook;
 
@@ -115,6 +117,7 @@ void onApplet(AppletHookType type, void*)
     {
         // A normal HOME close/restart request is not a crash, even if later cleanup times out.
         active = false;
+        exitRequested = true;
         std::lock_guard lock(writeMutex);
         removeJournal();
     }
@@ -151,6 +154,29 @@ void run(void*)
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
         std::unique_lock lock(wakeMutex);
         wake.wait_for(lock, std::chrono::milliseconds(250));
+    }
+}
+
+// A freeze that only a reboot ends becomes a crash report naming where every thread waits. This thread touches no
+// lock, file or socket, so whatever holds up the main loop (and the journal's writer) can't hold it up too.
+void watch(void*)
+{
+    constexpr uint64_t kFrozenMs = 20000;
+    uint64_t previous = nowMs();
+    while (!stopping)
+    {
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        const auto now = nowMs(), last = lastFrame.load();
+        if (now - previous > 3000) // the console slept: the gap is not a freeze
+            lastFrame = now;
+        else if (foreground && held == 0 && !exitRequested && last && now > last && now - last > kFrozenMs)
+        {
+#ifndef TZ_DESKTOP
+            // a deliberate data abort: Atmosphere's crash report lists every thread's registers and stack
+            *static_cast<volatile uint64_t*>(nullptr) = now - last;
+#endif
+        }
+        previous = now;
     }
 }
 }
@@ -255,6 +281,14 @@ void begin()
         return;
     }
     started = true;
+    exitRequested = false;
+    // Above the writer: it must run while every other thread of the app waits.
+    watching = R_SUCCEEDED(threadCreate(&watchdog, watch, nullptr, nullptr, 0x4000, 0x2a, -2));
+    if (watching && R_FAILED(threadStart(&watchdog)))
+    {
+        threadClose(&watchdog);
+        watching = false;
+    }
     exitLocked = R_SUCCEEDED(appletLockExit());
     appletHook(&hook, onApplet, nullptr);
     log::setListener(changed);
@@ -316,6 +350,12 @@ void end()
     wake.notify_one();
     threadWaitForExit(&writer);
     threadClose(&writer);
+    if (watching)
+    {
+        threadWaitForExit(&watchdog);
+        threadClose(&watchdog);
+        watching = false;
+    }
     appletUnhook(&hook);
     active = false;
     removeJournal();

@@ -115,7 +115,9 @@ void init()
                     }
                     bytes += line.size() + 1;
                 }
-                std::puts(line.c_str()); // after the SD card's copy: a stalled nxlink socket holds up only this
+                // after the SD card's copy; nxlink's socket is non-blocking, so a line it can't take is dropped
+                if (std::puts(line.c_str()) < 0)
+                    std::clearerr(stdout);
             }
         }
         if (file)
