@@ -48,8 +48,9 @@ const char* languageCode(int setLanguage)
     case SetLanguage_NL:
         return "nl";
     case SetLanguage_PT:
-    case SetLanguage_PTBR:
         return "pt";
+    case SetLanguage_PTBR:
+        return "pt-BR";
     case SetLanguage_RU:
         return "ru";
     default: // American and British English, and anything newer

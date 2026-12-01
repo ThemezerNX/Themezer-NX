@@ -7,7 +7,7 @@ size_t pluralForm(std::string_view language, unsigned long count)
 {
     if (language == "ja" || language == "ko" || language.starts_with("zh"))
         return 0;
-    if (language == "fr")
+    if (language == "fr" || language == "pt-BR")
         return count <= 1 ? 0 : 1;
     if (language == "ru")
     {

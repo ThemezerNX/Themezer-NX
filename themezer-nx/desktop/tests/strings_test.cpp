@@ -17,7 +17,7 @@ int main()
     // every language the Switch has: regional variants without a file of their own take their base language's
     assert(std::string(languageCode(SetLanguage_ENUS)) == "en" && std::string(languageCode(SetLanguage_ENGB)) == "en");
     assert(std::string(languageCode(SetLanguage_FRCA)) == "fr" && std::string(languageCode(SetLanguage_ES419)) == "es");
-    assert(std::string(languageCode(SetLanguage_PTBR)) == "pt");
+    assert(std::string(languageCode(SetLanguage_PT)) == "pt" && std::string(languageCode(SetLanguage_PTBR)) == "pt-BR");
     assert(std::string(languageCode(SetLanguage_ZHCN)) == "zh-Hans" &&
            std::string(languageCode(SetLanguage_ZHHANS)) == "zh-Hans");
     assert(std::string(languageCode(SetLanguage_ZHTW)) == "zh-Hant" &&
@@ -32,6 +32,7 @@ int main()
 
     assert(pluralForm("en", 1) == 0 && pluralForm("en", 0) == 1 && pluralForm("de", 2) == 1);
     assert(pluralForm("fr", 0) == 0 && pluralForm("fr", 1) == 0 && pluralForm("fr", 2) == 1);
+    assert(pluralForm("pt-BR", 0) == 0 && pluralForm("pt-BR", 2) == 1 && pluralForm("pt", 0) == 1);
     assert(pluralForm("ja", 5) == 0 && pluralForm("zh-Hant", 1) == 0 && pluralForm("ko", 2) == 0);
     assert(pluralForm("ru", 1) == 0 && pluralForm("ru", 21) == 0 && pluralForm("ru", 11) == 2);
     assert(pluralForm("ru", 2) == 1 && pluralForm("ru", 24) == 1 && pluralForm("ru", 12) == 2);
