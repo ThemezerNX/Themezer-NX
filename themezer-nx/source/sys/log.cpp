@@ -45,7 +45,9 @@ void write(char level, const char* format, va_list args)
         auto end = message.find('\n', start);
         std::string line = prefix + message.substr(start, end - start);
         ring.push(line);
-        std::puts(line.c_str());
+        // nxlink's stdout is a socket that can stall: the writer prints it, never a caller holding this mutex
+        if (!writer.joinable())
+            std::puts(line.c_str());
         if (pending.size() < 200)
             pending.push_back(std::move(line));
         if (end == std::string::npos)
@@ -98,21 +100,22 @@ void init()
             lock.unlock();
             for (const auto& line : lines)
             {
-                if (!file)
-                    continue;
-                if (bytes + line.size() + 1 > 512 * 1024 - 80)
+                if (file && bytes + line.size() + 1 > 512 * 1024 - 80)
                 {
                     std::fprintf(file, "%.12s W Log file limit reached; continuing in memory.\n", line.c_str());
                     std::fclose(file);
                     file = nullptr;
-                    continue;
                 }
-                if (std::fprintf(file, "%s\n", line.c_str()) < 0 || std::fflush(file) != 0)
+                else if (file)
                 {
-                    std::fclose(file);
-                    file = nullptr;
+                    if (std::fprintf(file, "%s\n", line.c_str()) < 0 || std::fflush(file) != 0)
+                    {
+                        std::fclose(file);
+                        file = nullptr;
+                    }
+                    bytes += line.size() + 1;
                 }
-                bytes += line.size() + 1;
+                std::puts(line.c_str()); // after the SD card's copy: a stalled nxlink socket holds up only this
             }
         }
         if (file)

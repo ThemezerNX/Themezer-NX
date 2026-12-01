@@ -63,4 +63,9 @@ bool outdated(int64_t bundleTime, int64_t now)
     // An unreadable date must not disable verification.
     return bundleTime >= 0 && now > bundleTime && now - bundleTime > kLifetimeSeconds;
 }
+
+bool clockBehind(int64_t bundleTime, int64_t now)
+{
+    return bundleTime >= 0 && now < bundleTime;
+}
 } // namespace tz::certificates

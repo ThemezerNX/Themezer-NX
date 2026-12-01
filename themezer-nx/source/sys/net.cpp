@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -44,12 +45,12 @@ std::atomic<bool> verificationOff{false};
 // when it runs out: never a verification failure, so it never turns verification off.
 // A request tries the console's own roots first, then the bundle's other roots, one import each, in sets small
 // enough that every worker can hold one at once; a connection that needed them closes after its request, and the
-// set that worked is remembered for the host.
+// set that worked is remembered for the host, and so is a host no set verified, which then skips them.
 constexpr size_t kImportsPerConnection = 23;
 std::vector<std::vector<u8>> caCerts; // the bundle's roots the console doesn't trust, DER; read-only after init
-constexpr size_t kNoSet = SIZE_MAX;
+constexpr size_t kNoSet = SIZE_MAX, kNoneVerified = SIZE_MAX - 1;
 std::mutex hostSetsMutex;
-std::unordered_map<std::string, size_t> hostSets; // host -> the first index of the set that verified it
+std::unordered_map<std::string, size_t> hostSets; // host -> the first index of the set that verified it, or kNoneVerified
 
 struct CaSet
 {
@@ -60,14 +61,15 @@ CURLcode importCaSet(CURL*, void* context, void* set)
 {
     const auto& [first, last] = *static_cast<const CaSet*>(set);
     for (size_t i = first; i < last; ++i)
-        sslContextImportServerPki(static_cast<SslContext*>(context), caCerts[i].data(),
-                                  static_cast<u32>(caCerts[i].size()), SslCertificateFormat_Der, nullptr);
+        if (R_FAILED(sslContextImportServerPki(static_cast<SslContext*>(context), caCerts[i].data(),
+                                               static_cast<u32>(caCerts[i].size()), SslCertificateFormat_Der, nullptr)))
+            return CURLE_SSL_CONNECT_ERROR; // the pool ran out: a connection error, never a verification failure
     return CURLE_OK;
 }
 
 void useCaSet(CURL* easy, CaSet& set, size_t first)
 {
-    set = {first, std::min(first + kImportsPerConnection, caCerts.size())};
+    set = {first, first == kNoSet ? 0 : std::min(first + kImportsPerConnection, caCerts.size())};
     curl_easy_setopt(easy, CURLOPT_SSL_CTX_FUNCTION, first == kNoSet ? nullptr : importCaSet);
     curl_easy_setopt(easy, CURLOPT_SSL_CTX_DATA, &set);
     curl_easy_setopt(easy, CURLOPT_FORBID_REUSE, first == kNoSet ? 0L : 1L);
@@ -335,14 +337,21 @@ static Response request(const std::string& url, const CancelToken* token, Progre
         response.curlCode = curl_easy_perform(easy);
     };
     bool retried = false;
+    const auto started = std::chrono::steady_clock::now();
+    int attempts = 1;
 #ifndef TZ_DESKTOP
     const std::string host = hostOf(url);
     size_t first = kNoSet;
+    bool noneVerified = false;
     if (verify)
     {
         std::lock_guard held(hostSetsMutex);
         if (auto it = hostSets.find(host); it != hostSets.end())
-            first = it->second;
+        {
+            noneVerified = it->second == kNoneVerified;
+            if (!noneVerified)
+                first = it->second;
+        }
     }
     CaSet set{};
     useCaSet(easy, set, first);
@@ -352,17 +361,22 @@ static Response request(const std::string& url, const CancelToken* token, Progre
         first = kNoSet; // the remembered set no longer does: the console's own roots, then every set
         useCaSet(easy, set, first);
         performAgain();
+        ++attempts;
     }
-    for (size_t next = 0; verify && response.tls() && next < caCerts.size(); next += kImportsPerConnection)
+    for (size_t next = 0; verify && !noneVerified && response.tls() && next < caCerts.size();
+         next += kImportsPerConnection)
     {
         first = next;
         useCaSet(easy, set, first);
         performAgain();
+        ++attempts;
     }
-    if (verify && response.curlCode == CURLE_OK)
+    if (verify && (response.curlCode == CURLE_OK || (response.tls() && !noneVerified)))
     {
         std::lock_guard held(hostSetsMutex);
-        if (first == kNoSet)
+        if (response.curlCode != CURLE_OK)
+            hostSets[host] = kNoneVerified; // every set failed: the next request tries the console's roots only
+        else if (first == kNoSet)
             hostSets.erase(host);
         else
             hostSets[host] = first;
@@ -371,15 +385,26 @@ static Response request(const std::string& url, const CancelToken* token, Progre
 #else
     response.curlCode = curl_easy_perform(easy);
 #endif
-    if (verify && response.tls() && certificates::outdated(caBundleTime, static_cast<int64_t>(std::time(nullptr))))
+    const int64_t now = static_cast<int64_t>(std::time(nullptr));
+    const bool clockBehind = certificates::clockBehind(caBundleTime, now);
+    if (verify && response.tls() && (clockBehind || certificates::outdated(caBundleTime, now)))
     {
         retried = true;
+        ++attempts;
         if (!verificationOff.exchange(true))
-            log::warn("The CA certificates are over three years old: connecting without verifying from now on");
+            log::warn(clockBehind ? "The console clock looks wrong (before the CA list's date): connecting without "
+                                    "verifying from now on"
+                                  : "The CA certificates are over three years old: connecting without verifying "
+                                    "from now on");
         curl_easy_setopt(easy, CURLOPT_SSL_VERIFYPEER, 0L);
         curl_easy_setopt(easy, CURLOPT_SSL_VERIFYHOST, 0L);
         performAgain();
     }
+    if (const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
+                                                                              started).count();
+        ms > 10000)
+        log::info("Slow request: %s took %lld ms over %d attempts, curl %d", url.substr(0, url.find_first_of("?#")).c_str(),
+                  static_cast<long long>(ms), attempts, response.curlCode);
     response.outOfMemory = response.outOfMemory || response.curlCode == CURLE_OUT_OF_MEMORY;
     if (response.outOfMemory)
         std::vector<uint8_t>().swap(response.body); // leave room to show the allocation failure

@@ -25,5 +25,8 @@ int main()
     assert(!outdated(100, 99));
     assert(!outdated(100, 100 + kLifetimeSeconds));
     assert(outdated(100, 101 + kLifetimeSeconds));
-    std::puts("certificates: timestamp, fallback, invalid dates, leap day, clock and 1096-day boundary passed");
+    assert(clockBehind(100, 99));
+    assert(!clockBehind(100, 100));
+    assert(!clockBehind(-1, 0)); // an unreadable date must not disable verification
+    std::puts("certificates: timestamp, fallback, invalid dates, leap day, clock, clock behind the bundle and 1096-day boundary passed");
 }

@@ -28,6 +28,10 @@ std::atomic<uint64_t> lastFrame{0};
 std::atomic<bool> foreground{true}, stopping{false}, active{false};
 std::atomic<int> held{0};
 std::atomic<bool> dirty{true};
+// Where the main loop is, for a freeze: the journal names the phase it stopped in.
+std::atomic<const char*> mainPhase{"start"};
+std::atomic<uint64_t> phaseSince{0};
+std::vector<std::string> lastLog; // the last log tail read, under writeMutex
 std::mutex writeMutex, wakeMutex;
 std::condition_variable wake;
 Thread writer;
@@ -74,11 +78,23 @@ void snapshot()
     const auto memory = log::memory();
     next.report.memoryUsed = memory.used;
     next.report.memoryAvailable = memory.available;
-    next.report.log = log::tail();
+    // never wait for the log's mutex: a logger stuck mid-line must not stop the journal that records the stall
+    if (auto tail = log::tailNow(); !tail.empty())
+        lastLog = std::move(tail);
+    next.report.log = lastLog;
     next.foreground = foreground;
     const auto last = lastFrame.load();
     const auto now = nowMs();
     next.stalledMs = foreground && held == 0 && last && now >= last ? now - last : 0;
+    if (next.stalledMs >= 1000)
+    {
+        char line[120];
+        std::snprintf(line, sizeof(line), "--:--:--.--- W watch: the main loop has been in %s for %llu ms",
+                      mainPhase.load(), static_cast<unsigned long long>(now - phaseSince.load()));
+        if (next.report.log.size() >= 200) // parse() takes at most 200 lines
+            next.report.log.erase(next.report.log.begin());
+        next.report.log.emplace_back(line);
+    }
     const std::string text = toText(next);
     // The writer is the sole owner of this path, including its sibling temporary and backup.
     (void)files::write(kPath, {reinterpret_cast<const uint8_t*>(text.data()), text.size()});
@@ -245,6 +261,12 @@ void begin()
 }
 
 void frame() { lastFrame = nowMs(); }
+
+void phase(const char* name)
+{
+    mainPhase = name;
+    phaseSince = nowMs();
+}
 
 void holdWatch(bool hold)
 {

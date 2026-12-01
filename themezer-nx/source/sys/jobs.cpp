@@ -1,10 +1,12 @@
 #include "sys/jobs.hpp"
 
 #include "sys/lock.hpp"
+#include "sys/log.hpp"
 #include "sys/net.hpp"
 
 #include <switch.h>
 
+#include <chrono>
 #include <deque>
 #include <mutex>
 #include <vector>
@@ -62,7 +64,13 @@ void worker(void* arg)
                 queue.work.pop_front();
             }
         }
+        const auto started = std::chrono::steady_clock::now();
         work();
+        if (const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
+                                                                                  started).count();
+            ms > 10000)
+            log::warn("Slow job: %lld ms on the %s lane", static_cast<long long>(ms),
+                      &queue == &lanes[0] ? "network" : "images");
     }
     net::release();
 }
