@@ -150,7 +150,7 @@ void writeReport(bool finished)
     text += allPassed ? "result: PASS\n" : "result: FAIL\n";
     static bool written = false;
     if (auto saved = files::write(kReportPath, {reinterpret_cast<const uint8_t*>(text.data()), text.size()}); !saved)
-        log::warn("autopilot: couldn't write %s: %s", kReportPath, saved.error().message.c_str());
+        log::warn("autopilot: couldn't write %s: %s", kReportPath, saved.error().english.c_str());
     else if (!std::exchange(written, true))
         log::info("autopilot: the report is %s, rewritten every %.0f s", kReportPath, kStatsSeconds);
 }
@@ -183,7 +183,7 @@ void startDownload(const std::string& kindName)
         query.page = 1;
         std::string error;
         if (auto page = themezer::fetchPage(query, CancelToken{}); !page)
-            error = page.error().message;
+            error = page.error().english;
         // a pack isn't one file: the app downloads its themes, so the autopilot downloads its first
         else if (const themezer::Item* first = page->items.empty() ? nullptr
                                                : query.kind == themezer::Kind::Packs && !page->items[0].themes.empty()
@@ -197,7 +197,7 @@ void startDownload(const std::string& kindName)
             mkdir(kDownloadFolder, 0777);
             const std::string path = std::string(kDownloadFolder) + "/" + kindName + "-" + item.id;
             if (auto saved = themezer::download(item.downloadUrl, path, CancelToken{}, nullptr); !saved)
-                error = saved.error().message;
+                error = saved.error().english;
             else
                 log::info("autopilot: downloaded %s %s to %s", kindName.c_str(), item.id.c_str(), path.c_str());
         }
