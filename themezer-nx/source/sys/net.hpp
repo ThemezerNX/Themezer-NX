@@ -34,6 +34,7 @@ struct Response
     std::vector<uint8_t> body;
     uint64_t saved = 0;       // download: what went to the file, in place of body
     bool fileFailed = false;  // download: the file didn't take it
+    int fileError = 0;        // and errno then
     std::string error; // curl's words for what went wrong
 
     bool ok() const { return curlCode == 0 && status >= 200 && status < 300; }

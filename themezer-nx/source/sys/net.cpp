@@ -193,6 +193,7 @@ size_t write(char* data, size_t size, size_t count, void* user)
         if (std::fwrite(data, 1, length, transfer->file) != length)
         {
             transfer->response->fileFailed = true;
+            transfer->response->fileError = errno;
             return 0;
         }
         transfer->response->saved += length;

@@ -153,6 +153,7 @@ int App::run(const char* self)
     jobs::init();
     // drop a staged update left by an unclean exit, then check for newer releases
     unlink(updatePath().c_str());
+    unlink((updatePath() + ".part").c_str());
     updates::check([] {
         const updates::Release* app = updates::available(updates::Program::App);
         const updates::Release* installer = updates::available(updates::Program::Installer);

@@ -66,7 +66,16 @@ void worker(void* arg)
             }
         }
         const auto started = std::chrono::steady_clock::now();
-        work();
+        // out of memory ends the job, not the app (a throw out of a thread breaks the whole process)
+        try
+        {
+            work();
+        }
+        catch (const std::bad_alloc&)
+        {
+            log::error("Out of memory in a job on the %s lane; the heap's largest block %zu KB",
+                       &queue == &lanes[0] ? "network" : "images", log::largestBlock() / 1024);
+        }
         if (const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
                                                                                   started).count();
             ms > 10000)

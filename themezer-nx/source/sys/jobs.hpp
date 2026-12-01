@@ -34,6 +34,8 @@ enum class Lane : uint8_t
 void init();
 void exit();
 
+// A job that runs out of memory (std::bad_alloc) is dropped and logged: what it would have posted never comes, so a job
+// whose caller waits on it catches that itself (ui::ProgressOverlay, scenes::Images do).
 void run(Lane lane, std::function<void()> work);
 // From any thread: runs on the main thread, during the next frame.
 void post(std::function<void()> done);

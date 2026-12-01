@@ -107,48 +107,86 @@ std::shared_ptr<gfx::Picture> Images::load(const std::string& key, std::function
     if (entry.requested || now - entry.seen < kSettle)
         return nullptr;
     entry.requested = true;
-    jobs::run(jobs::Lane::Images, [key, make = std::move(make)] {
-        if (!stillWanted(key, gfx::time()))
-        {
-            jobs::post([key] {
-                auto& images = scenes::images();
-                if (auto it = images.pictures_.find(key); it != images.pictures_.end())
-                    it->second.requested = false;
-            });
-            return;
-        }
-        SDL_Surface* surface = make();
-        jobs::post([key, surface] {
-            auto& images = scenes::images();
-            auto it = images.pictures_.find(key);
-            if (it == images.pictures_.end())
+    // out of memory after this must not leave the picture asked for for good, nor a surface (perhaps the full screen's
+    // pixels) taken: each step lets go of what it holds and clears requested
+    try
+    {
+        jobs::run(jobs::Lane::Images, [key, make = std::move(make)] {
+            if (!stillWanted(key, gfx::time()))
             {
-                gfx::freeSurface(surface);
+                jobs::post([key] {
+                    auto& images = scenes::images();
+                    if (auto it = images.pictures_.find(key); it != images.pictures_.end())
+                        it->second.requested = false;
+                });
                 return;
             }
-            const std::string safeKey = key.substr(0, key.find_first_of("?#"));
-            if (!surface)
+            SDL_Surface* surface = nullptr;
+            try
             {
-                log::warn("Picture %.80s: not loaded (why is logged above)", safeKey.c_str());
-                ++images.failures_;
+                surface = make();
             }
-            // room first: off-screen textures go before a new one is made (this entry, still requested, stays)
-            images.keepCaps(gfx::time(), false);
-            it->second.requested = false;
-            it->second.picture = gfx::Picture::fromSurface(surface);
-            // no texture is a failure too, tried again later, not downloaded again the next frame
-            if (surface && !it->second.picture)
+            catch (const std::bad_alloc&)
             {
-                log::warn("Picture %.80s: no texture", safeKey.c_str());
-                ++images.failures_;
-                images.tight_ = true;
-                images.makeRoom();
+                log::error("Picture: out of memory while making it");
             }
-            it->second.failed = !it->second.picture;
-            it->second.failedAt = gfx::time();
+            jobs::post([key, surface] { scenes::images().loaded(key, surface); });
         });
-    });
+    }
+    catch (const std::bad_alloc&)
+    {
+        entry.requested = false;
+        throw;
+    }
     return nullptr;
+}
+
+// A picture made on the worker, on the main thread: its texture, or a failure tried again later.
+void Images::loaded(const std::string& key, SDL_Surface* surface)
+{
+    auto it = pictures_.find(key);
+    if (it == pictures_.end())
+    {
+        gfx::freeSurface(surface);
+        return;
+    }
+    Entry& entry = it->second;
+    const std::string safeKey = key.substr(0, key.find_first_of("?#"));
+    const bool decoded = surface != nullptr;
+    try
+    {
+        if (!decoded)
+        {
+            log::warn("Picture %.80s: not loaded (why is logged above)", safeKey.c_str());
+            ++failures_;
+        }
+        // room first: off-screen textures go before a new one is made (this entry, still requested, stays)
+        keepCaps(gfx::time(), false);
+        entry.requested = false;
+        // fromSurface takes the surface, also when it runs out of memory
+        entry.picture = gfx::Picture::fromSurface(std::exchange(surface, nullptr));
+        // no texture is a failure too, tried again later, not downloaded again the next frame
+        if (decoded && !entry.picture)
+        {
+            log::warn("Picture %.80s: no texture", safeKey.c_str());
+            ++failures_;
+            tight_ = true;
+            makeRoom();
+        }
+        entry.failed = !entry.picture;
+        entry.failedAt = gfx::time();
+    }
+    catch (const std::bad_alloc&)
+    {
+        gfx::freeSurface(surface); // null once fromSurface has it
+        if (auto again = pictures_.find(key); again != pictures_.end())
+        {
+            again->second.requested = false;
+            again->second.failed = true;
+            again->second.failedAt = gfx::time();
+        }
+        throw; // jobs::drain logs it
+    }
 }
 
 void Images::forget(const std::string& key)

@@ -482,12 +482,12 @@ std::expected<net::Response, Error> fetchTo(const std::string& url, const std::s
     if (!file)
         return std::unexpected(storageError(part));
     net::Response response = net::download(url, file, &token, progress);
-    const int writeError = errno;
     const bool closed = std::fclose(file) == 0;
+    const int closeError = errno;
     if (response.fileFailed || (!closed && response.ok()))
     {
         unlink(part.c_str());
-        return std::unexpected(storageError(part, response.fileFailed ? writeError : errno));
+        return std::unexpected(storageError(part, response.fileFailed ? response.fileError : closeError));
     }
     if (auto error = downloadError(response))
     {

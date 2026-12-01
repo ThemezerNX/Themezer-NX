@@ -80,7 +80,10 @@ SDL_Texture* reuse(SDL_Surface* surface)
 #endif
         )
             return texture;
-        SDL_DestroyTexture(texture);
+        if (texture == fullTexture)
+            spares.push_back(texture); // the reserved one stays, for good: the next fill overwrites what this left
+        else
+            SDL_DestroyTexture(texture);
         return nullptr;
     }
     return nullptr;
@@ -113,11 +116,18 @@ Picture::~Picture()
     liveBytes -= static_cast<size_t>(width_) * height_ * 4;
     if (!texture_)
         return;
+    // the full screen's reserved texture always goes back: destroyed, the reservation would be lost
+    if (texture_ == fullTexture)
+    {
+        spares.push_back(texture_);
+        return;
+    }
     const bool big = width_ * height_ > kBigPixels;
+    // big spares besides the reserved one, which doesn't take another's place
     const size_t kept = static_cast<size_t>(std::count_if(spares.begin(), spares.end(), [](SDL_Texture* spare) {
         int w = 0, h = 0;
         SDL_QueryTexture(spare, nullptr, nullptr, &w, &h);
-        return w * h > kBigPixels;
+        return spare != fullTexture && w * h > kBigPixels;
     }));
     const bool tiny = width_ * height_ < 128 * 128; // a placeholder's: cheap to make again, and of all sizes
     if (!tiny && (big ? kept < kBigSpares : spares.size() - kept < kSpares))
@@ -130,6 +140,7 @@ std::shared_ptr<Picture> Picture::fromSurface(SDL_Surface* surface)
 {
     if (!surface)
         return nullptr;
+    std::unique_ptr<SDL_Surface, void (*)(SDL_Surface*)> owned(surface, freeSurface);
     const int width = surface->w;
     const int height = surface->h;
 #ifndef TZ_DESKTOP
@@ -163,7 +174,7 @@ std::shared_ptr<Picture> Picture::fromSurface(SDL_Surface* surface)
         }
         texture = make();
     }
-    freeSurface(surface);
+    owned.reset();
     if (!texture)
     {
         failed(error ? "GL error" : "not made", width, height, error);
@@ -178,13 +189,30 @@ void reserveFullScreen()
     const size_t bytes = size_t{kFullWidth} * kFullHeight * 4;
     fullPixels = std::malloc(bytes);
     fullTexture = SDL_CreateTexture(sdl(), SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, kFullWidth, kFullHeight);
-    // filled once now, so what mesa keeps for an upload is made now too
+    // filled once now, so what mesa keeps for an upload is made now too; without its pixels to fill it, or with a fill
+    // that failed, it isn't kept
+    bool filled = false;
     if (fullTexture && fullPixels)
     {
         std::memset(fullPixels, 0, bytes);
-        SDL_UpdateTexture(fullTexture, nullptr, fullPixels, kFullWidth * 4);
+        filled = SDL_UpdateTexture(fullTexture, nullptr, fullPixels, kFullWidth * 4) == 0;
+#ifndef TZ_DESKTOP
+        if (const unsigned error = glError())
+        {
+            log::warn("Full screen: filling its texture gave GL error 0x%x", error);
+            filled = false;
+        }
+#endif
+    }
+    if (filled)
+    {
         SDL_SetTextureBlendMode(fullTexture, SDL_BLENDMODE_BLEND);
         spares.push_back(fullTexture);
+    }
+    else if (fullTexture)
+    {
+        SDL_DestroyTexture(fullTexture);
+        fullTexture = nullptr;
     }
     log::info("Full screen: a %dx%d texture %s, its pixels %s", kFullWidth, kFullHeight,
               fullTexture ? "kept" : "not made", fullPixels ? "kept" : "not made");

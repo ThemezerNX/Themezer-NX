@@ -135,6 +135,9 @@ private:
 };
 
 // A task that runs on the network worker while this shows its progress.
+// A task of a ProgressOverlay ran out of memory: tells the player.
+void taskOutOfMemory();
+
 class ProgressOverlay final : public Scene
 {
 public:
@@ -156,7 +159,20 @@ public:
         auto done = overlay->done_;
         jobs::run(jobs::Lane::Network, [work = std::move(work), finish = std::move(finish), progress, done,
                                         token = overlay->token_]() mutable {
-            auto result = std::make_shared<Result>(work(*progress, token));
+            std::shared_ptr<Result> result;
+            try
+            {
+                result = std::make_shared<Result>(work(*progress, token));
+            }
+            catch (const std::bad_alloc&)
+            {
+                // the overlay closes, saying so, instead of waiting for good
+                jobs::post([done] {
+                    done->store(true);
+                    taskOutOfMemory();
+                });
+                throw;
+            }
             jobs::post([finish = std::move(finish), result, done]() mutable {
                 done->store(true);
                 finish(std::move(*result));

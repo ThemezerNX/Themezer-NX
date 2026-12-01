@@ -51,6 +51,7 @@ private:
     std::unordered_map<std::string, Entry> placeholders_;
     // The hard caps, and all but what's on the screen when tight or while room is wanted.
     void keepCaps(float now, bool tight);
+    void loaded(const std::string& key, SDL_Surface* surface);
     static size_t withTexture(const std::unordered_map<std::string, Entry>& map)
     {
         size_t count = 0;
