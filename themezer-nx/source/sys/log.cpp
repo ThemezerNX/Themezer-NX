@@ -1,6 +1,9 @@
 #include "sys/log.hpp"
 
 #include <switch.h>
+#ifndef TZ_DESKTOP
+#include <malloc.h>
+#endif
 #include <chrono>
 #include <atomic>
 #include <condition_variable>
@@ -196,6 +199,15 @@ size_t largestBlock()
             high = middle;
     }
     return low;
+#endif
+}
+
+void logHeap()
+{
+#ifndef TZ_DESKTOP
+    const struct mallinfo heap = mallinfo();
+    info("Heap: %zu KB free of %zu KB, the largest block %zu KB", static_cast<size_t>(heap.fordblks) / 1024,
+         static_cast<size_t>(heap.arena) / 1024, largestBlock() / 1024);
 #endif
 }
 

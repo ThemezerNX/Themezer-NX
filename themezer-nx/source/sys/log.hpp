@@ -45,6 +45,9 @@ std::vector<std::string> tail();
 // The largest block the heap can give now, to 64 KB; 0 on the desktop. Its free memory can be in pieces too small
 // for a picture's or a file's: for the log of a failure, not for every frame.
 size_t largestBlock();
+// Once a minute, from the main loop: the heap's free memory and its largest block, so a log shows whether the free
+// memory comes apart over time.
+void logHeap();
 // How long the writer has been on its current batch of lines (SD card, then nxlink), 0 when idle.
 int64_t writerBusyMs();
 std::vector<std::string> tailNow(); // best effort for a fatal handler: never wait for a logger holding the mutex

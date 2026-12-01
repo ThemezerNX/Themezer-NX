@@ -14,6 +14,7 @@
 #endif
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -49,6 +50,14 @@ constexpr size_t kSpares = 24;    // up to 640x360: the cards'
 constexpr size_t kBigSpares = 1;  // larger: the full screen's
 constexpr int kBigPixels = 640 * 360;
 std::vector<SDL_Texture*> spares;
+// The full screen's own, made at the start while the heap is whole and never let go: its texture (in spares while no
+// picture shows it) and the pixels a full-screen picture is decoded into. Each needed a new piece of the heap, 7.4 MB
+// for the texture (the GPU's buffer and mesa's copy) and 3.6 MB for the pixels, and after a while of scrolling the
+// largest piece left was under 1 MB with 69 MB free.
+constexpr int kFullWidth = 1280, kFullHeight = 720;
+SDL_Texture* fullTexture = nullptr;
+void* fullPixels = nullptr;
+std::atomic<bool> fullPixelsTaken{false};
 size_t liveTextures = 0;
 size_t liveBytes = 0;
 size_t failures = 0;
@@ -143,12 +152,18 @@ std::shared_ptr<Picture> Picture::fromSurface(SDL_Surface* surface)
     SDL_Texture* texture = width > 0 && height > 0 ? reuse(surface) : nullptr;
     if (!texture && width > 0 && height > 0 && !(texture = make()) && !spares.empty())
     {
-        // none of its size to fill, and no room for a new one: the spares give their room back for one more try
+        // none of its size to fill, and no room for a new one: the spares give their room back for one more try, all
+        // but the full screen's, which is there so it never has to
         for (SDL_Texture* spare : std::exchange(spares, {}))
-            SDL_DestroyTexture(spare);
+        {
+            if (spare == fullTexture)
+                spares.push_back(spare);
+            else
+                SDL_DestroyTexture(spare);
+        }
         texture = make();
     }
-    SDL_FreeSurface(surface);
+    freeSurface(surface);
     if (!texture)
     {
         failed(error ? "GL error" : "not made", width, height, error);
@@ -156,6 +171,31 @@ std::shared_ptr<Picture> Picture::fromSurface(SDL_Surface* surface)
     }
     SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
     return std::shared_ptr<Picture>(new Picture(texture, width, height));
+}
+
+void reserveFullScreen()
+{
+    const size_t bytes = size_t{kFullWidth} * kFullHeight * 4;
+    fullPixels = std::malloc(bytes);
+    fullTexture = SDL_CreateTexture(sdl(), SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, kFullWidth, kFullHeight);
+    // filled once now, so what mesa keeps for an upload is made now too
+    if (fullTexture && fullPixels)
+    {
+        std::memset(fullPixels, 0, bytes);
+        SDL_UpdateTexture(fullTexture, nullptr, fullPixels, kFullWidth * 4);
+        SDL_SetTextureBlendMode(fullTexture, SDL_BLENDMODE_BLEND);
+        spares.push_back(fullTexture);
+    }
+    log::info("Full screen: a %dx%d texture %s, its pixels %s", kFullWidth, kFullHeight,
+              fullTexture ? "kept" : "not made", fullPixels ? "kept" : "not made");
+}
+
+void freeSurface(SDL_Surface* surface)
+{
+    const bool full = surface && fullPixels && surface->pixels == fullPixels;
+    SDL_FreeSurface(surface);
+    if (full)
+        fullPixelsTaken = false;
 }
 
 void logTextureCost()
@@ -188,6 +228,7 @@ void releaseSpareTextures()
 {
     for (SDL_Texture* spare : std::exchange(spares, {}))
         SDL_DestroyTexture(spare);
+    fullTexture = nullptr;
 }
 
 std::shared_ptr<Picture> Picture::load(const char* path)
@@ -281,7 +322,13 @@ SDL_Surface* decodeWebp(const uint8_t* data, size_t size, int width, int height)
     for (int shrink = 1; shrink <= 2; shrink *= 2)
     {
         const int w = std::max(1, width / shrink), h = std::max(1, height / shrink);
-        SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ABGR8888);
+        // the full screen's own pixels when they're free; a picture of another size, or a second at once, its own
+        const bool full = w == kFullWidth && h == kFullHeight && fullPixels && !fullPixelsTaken.exchange(true);
+        SDL_Surface* surface =
+            full ? SDL_CreateRGBSurfaceWithFormatFrom(fullPixels, w, h, 32, w * 4, SDL_PIXELFORMAT_ABGR8888)
+                 : SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ABGR8888);
+        if (full && !surface)
+            fullPixelsTaken = false;
         if (!surface)
         {
             SDL_SetError("no memory for %dx%d, the largest block %zu KB", w, h, log::largestBlock() / 1024);
@@ -305,7 +352,7 @@ SDL_Surface* decodeWebp(const uint8_t* data, size_t size, int width, int height)
                 log::warn("Picture %dx%d decoded at half its size: no room for it whole", width, height);
             return surface;
         }
-        SDL_FreeSurface(surface);
+        freeSurface(surface);
         SDL_SetError("WebP decoding failed (%d)", static_cast<int>(status));
         if (status != VP8_STATUS_OUT_OF_MEMORY)
             return nullptr;

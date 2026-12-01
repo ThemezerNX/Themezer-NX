@@ -45,6 +45,11 @@ private:
 
 // Destroys the textures kept for reuse; before the renderer goes.
 void releaseSpareTextures();
+// At the start, before the heap is in pieces: the full screen's texture and the pixels a full-screen picture is
+// decoded into, kept for good.
+void reserveFullScreen();
+// Frees a surface decodeImage made, giving the full screen's pixels back when they were its.
+void freeSurface(SDL_Surface* surface);
 
 struct TextureStats
 {

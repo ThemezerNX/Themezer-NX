@@ -132,6 +132,7 @@ int App::run(const char* self)
         log::exit();
         return 1;
     }
+    gfx::reserveFullScreen(); // before the heap is in pieces
     gfx::loadIcons();
     gfx::logTextureCost();
 
@@ -212,12 +213,18 @@ int App::run(const char* self)
                 {tr("Share"), [report] { report::shareLastSession(report); }}});
     }
     float last = gfx::time();
+    float heapLogAt = last;
     while (appletMainLoop() && !quitting_ && !scenes_.empty())
     {
         const float now = gfx::time();
         const float dt = std::clamp(now - last, 0.0f, 0.1f);
         last = now;
         session::frame();
+        if (now >= heapLogAt) // whether the heap's free memory comes apart over a session
+        {
+            heapLogAt = now + 60;
+            log::logHeap();
+        }
 
         // No piece of the heap big enough for something (its free memory in pieces after a while of pictures): the
         // frame is given up and said in the log, rather than the app ending on it.

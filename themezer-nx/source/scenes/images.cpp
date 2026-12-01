@@ -123,7 +123,7 @@ std::shared_ptr<gfx::Picture> Images::load(const std::string& key, std::function
             auto it = images.pictures_.find(key);
             if (it == images.pictures_.end())
             {
-                SDL_FreeSurface(surface);
+                gfx::freeSurface(surface);
                 return;
             }
             const std::string safeKey = key.substr(0, key.find_first_of("?#"));
@@ -214,6 +214,16 @@ void Images::keepCaps(float now, bool tight)
             map.erase(it);
         }
     };
+    // a full-screen picture as soon as it's off the screen, so the full screen's texture is free for the next one
+    for (auto it = pictures_.begin(); it != pictures_.end();)
+    {
+        const auto& picture = it->second.picture;
+        if (picture && picture->width() * picture->height() > 640 * 360 && frame_ - it->second.drawnFrame > kRecentFrames &&
+            !it->second.requested)
+            it = pictures_.erase(it);
+        else
+            ++it;
+    }
     const bool album = applet();
     // every frame: the hard caps, and all but what's on the screen when room is wanted
     sweep(pictures_, room ? 0 : SIZE_MAX, room ? 0 : album ? kMaxPicturesApplet : kMaxPictures);
