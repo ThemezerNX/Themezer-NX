@@ -18,7 +18,8 @@ enum class Align : uint8_t
     Right,
 };
 
-bool initText();
+// language (core/strings's code) picks the font for Chinese characters, which the fonts draw each their own way.
+bool initText(std::string_view language);
 void exitText();
 // Once a frame: lines not drawn for a while are let go.
 void beginTextFrame();

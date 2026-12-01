@@ -1,5 +1,6 @@
 #include "domain/installs.hpp"
 
+#include "core/strings.hpp"
 #include "sys/log.hpp"
 #include "services/updates.hpp"
 #include "domain/names.hpp"
@@ -90,7 +91,7 @@ const char* installerPath()
 
 std::string slotLabel(int slot)
 {
-    return slot == kSplashSlot ? "Splash" : themezer::targetLabel(slot);
+    return slot == kSplashSlot ? tr("Splash") : themezer::targetLabel(slot);
 }
 
 int slotOf(const themezer::Item& item)

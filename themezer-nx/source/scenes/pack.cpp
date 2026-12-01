@@ -1,5 +1,6 @@
 #include "scenes/pack.hpp"
 
+#include "core/strings.hpp"
 #include "app/app.hpp"
 #include "domain/installs.hpp"
 #include "gfx/renderer.hpp"
@@ -61,13 +62,13 @@ std::vector<int> PackScene::queuedSlots() const
 
 std::vector<ui::Hint> PackScene::hints() const
 {
-    std::vector<ui::Hint> hints{{ui::key::kB, "Back"}};
+    std::vector<ui::Hint> hints{{ui::key::kB, tr("Back")}};
     if (!pack_.preview.hd.empty())
-        hints.push_back({ui::key::kY, "View"});
+        hints.push_back({ui::key::kY, tr("View")});
     // queued, X takes its themes out again, as a theme's A does
-    hints.push_back({ui::key::kX, queuedSlots().empty() ? "Install All" : "Cancel install"});
+    hints.push_back({ui::key::kX, queuedSlots().empty() ? tr("Install All") : tr("Cancel install")});
     if (!pack_.themes.empty())
-        hints.push_back({ui::key::kA, "Open"});
+        hints.push_back({ui::key::kA, tr("Open")});
     return hints;
 }
 
@@ -76,9 +77,9 @@ void PackScene::openInstall()
     const themezer::Item pack = pack_;
     // a theme's install sheet, for all of them
     std::vector<ui::Action> actions;
-    actions.push_back({Icon::Install, "Install & Save All", "", true, false, [pack] { installPack(pack, true); }});
-    actions.push_back({Icon::Install, "Install All only", "", true, false, [pack] { installPack(pack, false); }});
-    actions.push_back({Icon::Download, "Download All only", "", true, false, [pack] { downloadPack(pack); }});
+    actions.push_back({Icon::Install, tr("Install & Save All"), "", true, false, [pack] { installPack(pack, true); }});
+    actions.push_back({Icon::Install, tr("Install All only"), "", true, false, [pack] { installPack(pack, false); }});
+    actions.push_back({Icon::Download, tr("Download All only"), "", true, false, [pack] { downloadPack(pack); }});
     App::get().scenes().emplace<ui::ActionSheet>(pack_.name, std::move(actions), accentOf(Kind::Packs).solid, 0);
 }
 
@@ -154,7 +155,7 @@ void PackScene::draw()
         else
             roundedRect(kSide, kTop, kColumnW, collageH, kPictureRadius, color::kSurfaceRaised);
         const size_t count = pack_.themes.size();
-        card::overlay(std::to_string(count) + (count == 1 ? " theme" : " themes"), badgeOf(pack_), kSide, kTop, kColumnW,
+        card::overlay(trn("{} theme", "{} themes", count), badgeOf(pack_), kSide, kTop, kColumnW,
                       collageH, accent, 12);
         float y = kTop + collageH + 16;
         if (!pack_.description.empty())

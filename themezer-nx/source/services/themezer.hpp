@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "core/strings.hpp"
 #include "domain/outdated.hpp"
 #include "domain/error.hpp"
 #include "sys/jobs.hpp"
@@ -116,7 +117,7 @@ Error connectionError(const net::Response& response);
 
 inline Error storageError(const std::string& path, int code = errno)
 {
-    return {code == ENOSPC ? "The SD card is full." : "Couldn't access the file on the SD card.", path,
+    return {code == ENOSPC ? tr("The SD card is full.") : tr("Couldn't access the file on the SD card."), path,
             code == ENOSPC ? ErrorKind::NoSpace : ErrorKind::Storage};
 }
 

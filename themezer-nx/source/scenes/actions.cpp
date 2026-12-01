@@ -1,5 +1,6 @@
 #include "scenes/actions.hpp"
 
+#include "core/strings.hpp"
 #include "sys/log.hpp"
 #include "app/app.hpp"
 #include "app/autopilot.hpp"
@@ -53,15 +54,15 @@ void showError(const std::string& title, const themezer::Error& error, bool warn
 {
     if (error.kind == themezer::ErrorKind::Cancelled)
     {
-        ui::toast("Cancelled");
+        ui::toast(tr("Cancelled"));
         return;
     }
     log::error("shown: %s: %s (%s)", themezer::kindName(error.kind), error.message.c_str(), error.detail.c_str());
-    std::vector<ui::DialogButton> buttons{{"OK", nullptr, false, ui::key::kA | ui::key::kB}};
+    std::vector<ui::DialogButton> buttons{{tr("OK"), nullptr, false, ui::key::kA | ui::key::kB}};
     if (error.kind == themezer::ErrorKind::OutOfMemory)
         log::logMemory();
     if (reportable && themezer::shareable(error.kind))
-        buttons.insert(buttons.begin(), {"Share error", [error] { report::share(error); }, false, ui::key::kY});
+        buttons.insert(buttons.begin(), {tr("Share error"), [error] { report::share(error); }, false, ui::key::kY});
     scenes().emplace<ui::Dialog>(warning ? Icon::Warning : Icon::Error, warning ? color::kWarning : color::kDanger,
                                  title, error.message, std::move(buttons));
 }
@@ -70,7 +71,7 @@ bool validateLocal(library::Entry& entry)
 {
     if (access(entry.path.c_str(), R_OK) != 0)
     {
-        showError("Couldn't read it", themezer::storageError(entry.path));
+        showError(tr("Couldn't read it"), themezer::storageError(entry.path));
         return false;
     }
     try
@@ -80,15 +81,15 @@ bool validateLocal(library::Entry& entry)
     }
     catch (const std::bad_alloc&)
     {
-        showError("Couldn't install it", {"There isn't enough memory to read this file.", entry.path,
+        showError(tr("Couldn't install it"), {tr("There isn't enough memory to read this file."), entry.path,
                                           themezer::ErrorKind::OutOfMemory});
         return false;
     }
     const bool fromThemezer = names::fromThemezer(entry.fileName.empty() ? entry.path : entry.fileName);
     const std::string message = fromThemezer
-        ? "Its files are damaged or unsupported. Try downloading it again."
-        : "Its files are damaged or unsupported. It isn't from Themezer: get it again from where it came from.";
-    showError("Couldn't install it", {message, entry.errorDetail, themezer::ErrorKind::InvalidData}, false, fromThemezer);
+        ? tr("Its files are damaged or unsupported. Try downloading it again.")
+        : tr("Its files are damaged or unsupported. It isn't from Themezer: get it again from where it came from.");
+    showError(tr("Couldn't install it"), {message, entry.errorDetail, themezer::ErrorKind::InvalidData}, false, fromThemezer);
     return false;
 }
 
@@ -98,21 +99,21 @@ void queueAndSay(const Item& item, const std::string& path)
     const installs::Queued* before = installs::queued(slot);
     if (before && before->item == installs::itemKey(item))
     {
-        ui::toast("“" + item.name + "” is queued already");
+        ui::toast(trf("“{}” is queued already", item.name));
         return;
     }
     const std::string replaced = before ? before->name : "";
     installs::queue(slot, path, item);
-    ui::toast(replaced.empty() ? "“" + item.name + "” is queued. Exit through + to install it."
-                               : "“" + item.name + "” is queued instead of “" + replaced + "”",
+    ui::toast(replaced.empty() ? trf("“{}” is queued. Exit through + to install it.", item.name)
+                               : trf("“{}” is queued instead of “{}”", item.name, replaced),
               ui::ToastKind::Success);
 }
 
 // "3 themes queued. Exit through + to install them.", one or more
 std::string queuedMessage(size_t count)
 {
-    return count == 1 ? std::string("1 theme queued. Exit through + to install it.")
-                      : std::to_string(count) + " themes queued. Exit through + to install them.";
+    return trn("{} theme queued. Exit through + to install it.", "{} themes queued. Exit through + to install them.",
+               count);
 }
 
 // Where a download is kept: a pack's themes in the pack's folder (the one on the SD card already, else one named as
@@ -169,7 +170,8 @@ void runPackDownloads(const Item& pack, std::vector<int> chosen, bool queue, boo
         folders.push_back(folderFor(theme));
     }
     auto overlay = ui::ProgressOverlay::start<PackResult>(
-        {queue ? "Installing " + pack.name : "Downloading " + pack.name, true, accentOf(themezer::Kind::Packs).solid},
+        {queue ? trf("Installing {}", pack.name) : trf("Downloading {}", pack.name), true,
+         accentOf(themezer::Kind::Packs).solid},
         [themes, chosen, save, there, folders](ui::TaskProgress& progress, const CancelToken& token) {
             PackResult result;
             const int total = static_cast<int>(chosen.size());
@@ -179,8 +181,7 @@ void runPackDownloads(const Item& pack, std::vector<int> chosen, bool queue, boo
                 progress.set(i, total);
                 progress.download.received = 0;
                 progress.download.total = 0;
-                progress.setStatus("Theme " + std::to_string(i + 1) + " of " + std::to_string(total) + ": " +
-                                   theme.name);
+                progress.setStatus(trf("Theme {} of {}: {}", std::to_string(i + 1), std::to_string(total), theme.name));
                 std::string path = there[static_cast<size_t>(i)];
                 std::expected<void, themezer::Error> done;
                 if (path.empty() && save)
@@ -226,22 +227,23 @@ void runPackDownloads(const Item& pack, std::vector<int> chosen, bool queue, boo
             }
             if (result.cancelled)
             {
-                ui::toast(result.done.empty() ? "Cancelled"
-                                              : "Cancelled after " + std::to_string(result.done.size()) + " of " +
-                                                    std::to_string(total) + " themes",
+                // the forms are by the whole count, the second {}
+                ui::toast(result.done.empty() ? std::string(tr("Cancelled"))
+                                              : format(trPlural("Cancelled after {} of {} theme",
+                                                                "Cancelled after {} of {} themes", total),
+                                                       {std::to_string(result.done.size()), std::to_string(total)}),
                           ui::ToastKind::Warning);
                 return;
             }
             if (result.failed > 0)
             {
-                showError(std::to_string(result.failed) + (result.failed == 1 ? " theme" : " themes") +
-                              " didn't download",
+                showError(trn("{} theme didn't download", "{} themes didn't download", result.failed),
                           result.firstError, true);
                 return;
             }
             const size_t done = result.done.size();
             ui::toast(queue ? queuedMessage(done)
-                            : std::to_string(done) + (done == 1 ? " theme" : " themes") + " saved on the SD card",
+                            : trn("{} theme saved on the SD card", "{} themes saved on the SD card", done),
                       ui::ToastKind::Success);
         });
     scenes().push(std::move(overlay));
@@ -289,7 +291,8 @@ void runUpdates(std::vector<itemupdates::Plan> plans, size_t count, bool install
         total += static_cast<int>(plan.steps.size());
     const std::string name = plans.front().name;
     auto overlay = ui::ProgressOverlay::start<UpdateResult>(
-        {count == 1 ? "Updating " + name : "Updating " + std::to_string(count) + " items", true, color::kPrimary},
+        {count == 1 ? trf("Updating {}", name) : trn("Updating {} item", "Updating {} items", count), true,
+         color::kPrimary},
         [plans = std::move(plans), total](ui::TaskProgress& progress, const CancelToken& token) {
             UpdateResult result;
             int at = 0;
@@ -306,7 +309,8 @@ void runUpdates(std::vector<itemupdates::Plan> plans, size_t count, bool install
                     progress.set(at, total);
                     progress.download.received = 0;
                     progress.download.total = 0;
-                    progress.setStatus(std::to_string(++at) + " of " + std::to_string(total) + ": " + step.name);
+                    ++at;
+                    progress.setStatus(trf("{} of {}: {}", std::to_string(at), std::to_string(total), step.name));
                     auto staged = themezer::downloadInto(step.url, installs::temporaryFolder(), step.fallback, token,
                                                          &progress.download);
                     if (!staged)
@@ -381,21 +385,24 @@ void runUpdates(std::vector<itemupdates::Plan> plans, size_t count, bool install
             local::Library::get().rescan();
             if (result.cancelled)
             {
-                ui::toast(updated == 0 ? "Cancelled"
-                                       : "Cancelled after " + std::to_string(updated) + " of " + std::to_string(count) +
-                                             " items",
+                // the forms are by the whole count, the second {}
+                ui::toast(updated == 0 ? std::string(tr("Cancelled"))
+                                       : format(trPlural("Cancelled after {} of {} item", "Cancelled after {} of {} items",
+                                                         count),
+                                                {std::to_string(updated), std::to_string(count)}),
                           ui::ToastKind::Warning);
                 return;
             }
             if (result.failed > 0)
             {
-                showError(std::to_string(result.failed) + (result.failed == 1 ? " item" : " items") + " didn't update",
-                          result.firstError, true);
+                showError(trn("{} item didn't update", "{} items didn't update", result.failed), result.firstError,
+                          true);
                 return;
             }
             // installing is what puts a file on the console: the one installed now is the old
-            ui::toast((count == 1 ? "“" + name + "” is updated" : std::to_string(updated) + " items updated") +
-                          (installedCopies ? ". The installed copy changes when you install it again" : ""),
+            const std::string done =
+                count == 1 ? trf("“{}” is updated", name) : trn("{} item updated", "{} items updated", updated);
+            ui::toast(installedCopies ? trf("{}. The installed copy changes when you install it again", done) : done,
                       ui::ToastKind::Success);
         });
     scenes().push(std::move(overlay));
@@ -421,13 +428,13 @@ void choosePackThemes(std::shared_ptr<Item> pack, std::shared_ptr<std::map<int, 
     {
         const Item& theme = pack->themes[static_cast<size_t>(index)];
         auto next = std::next(at);
-        actions.push_back({Icon::Theme, theme.name, "by " + theme.creator, true, false,
+        actions.push_back({Icon::Theme, theme.name, trf("by {}", theme.creator), true, false,
                            [pack, byTarget, chosen, next, index, then] {
                                chosen->push_back(index);
                                choosePackThemes(pack, byTarget, chosen, next, then);
                            }});
     }
-    scenes().emplace<ui::ActionSheet>("Which " + std::string(themezer::targetLabel(at->first)) + " theme?",
+    scenes().emplace<ui::ActionSheet>(trf("Which {} theme?", themezer::targetLabel(at->first)),
                                       std::move(actions), accentOf(themezer::Kind::Packs).solid);
 }
 
@@ -437,16 +444,16 @@ void exitApp()
     const char* installer = installs::installerPath();
     if (installer && installs::queuedCount() > 0 && installs::installerArgs(installer).size() > installs::kMaxArgs)
     {
-        scenes().emplace<ui::Dialog>(Icon::Warning, color::kWarning, "Too much to install at once",
-                                     "The queued files' names are too long for NXThemes Installer to take all at once. "
-                                     "Take some out of the queue, and install them next time.");
+        scenes().emplace<ui::Dialog>(Icon::Warning, color::kWarning, tr("Too much to install at once"),
+                                     tr("The queued files' names are too long for NXThemes Installer to take all at "
+                                        "once. Take some out of the queue, and install them next time."));
         return;
     }
     if (installer && installs::queuedCount() > 0)
     {
         if (auto copied = installs::copyForInstaller(); !copied)
         {
-            showError("Couldn't prepare the install", copied.error());
+            showError(tr("Couldn't prepare the install"), copied.error());
             return;
         }
     }
@@ -465,7 +472,7 @@ void choosePack(Item pack, std::function<void(std::vector<int>)> go)
     }
     if (byTarget->empty())
     {
-        ui::toast("This pack has no themes to install", ui::ToastKind::Warning);
+        ui::toast(tr("This pack has no themes to install"), ui::ToastKind::Warning);
         return;
     }
     auto shared = std::make_shared<Item>(std::move(pack));
@@ -480,10 +487,9 @@ void choosePack(Item pack, std::function<void(std::vector<int>)> go)
             return;
         }
         scenes().emplace<ui::Dialog>(
-            Icon::Queue, color::kWarning, "Replace queued installs?",
-            "This replaces " + std::to_string(replaced) + (replaced == 1 ? " install" : " installs") +
-                " already queued.",
-            std::vector<ui::DialogButton>{{"Keep them", nullptr}, {"Replace", [chosen, go] { go(*chosen); }}});
+            Icon::Queue, color::kWarning, tr("Replace queued installs?"),
+            trn("This replaces {} install already queued.", "This replaces {} installs already queued.", replaced),
+            std::vector<ui::DialogButton>{{tr("Keep them"), nullptr}, {tr("Replace"), [chosen, go] { go(*chosen); }}});
     });
 }
 
@@ -503,23 +509,23 @@ constexpr const char* kInstallerPath = "/switch/NXThemesInstaller.nro";
 void downloadInstaller()
 {
     scenes().push(ui::ProgressOverlay::start<std::expected<void, themezer::Error>>(
-        {"Downloading NXThemes Installer", true, color::kPrimary},
+        {tr("Downloading NXThemes Installer"), true, color::kPrimary},
         [](ui::TaskProgress& progress, const CancelToken& token) -> std::expected<void, themezer::Error> {
             auto done = themezer::download(kInstallerUrl, kInstallerPath, token, &progress.download);
             if (done && !version::isNro(kInstallerPath))
             {
                 unlink(kInstallerPath);
                 return std::unexpected(
-                    themezer::Error{"What came wasn't NXThemes Installer. Try again later.", {},
+                    themezer::Error{tr("What came wasn't NXThemes Installer. Try again later."), {},
                                     themezer::ErrorKind::InvalidData});
             }
             return done;
         },
         [](std::expected<void, themezer::Error> result) {
             if (result)
-                ui::toast("NXThemes Installer is ready", ui::ToastKind::Success);
+                ui::toast(tr("NXThemes Installer is ready"), ui::ToastKind::Success);
             else
-                showError("Couldn't download NXThemes Installer", result.error());
+                showError(tr("Couldn't download NXThemes Installer"), result.error());
         }));
 }
 } // namespace
@@ -527,10 +533,10 @@ void downloadInstaller()
 void offerInstaller()
 {
     scenes().emplace<ui::Dialog>(
-        Icon::Download, color::kPrimary, "Download NXThemes Installer?",
-        "Themezer-NX installs themes with NXThemes Installer, which isn't on the SD card. It's downloaded from its "
-        "releases on GitHub to sd:/switch/NXThemesInstaller.nro.",
-        std::vector<ui::DialogButton>{{"Not now", nullptr}, {"Download", [] { downloadInstaller(); }}});
+        Icon::Download, color::kPrimary, tr("Download NXThemes Installer?"),
+        tr("Themezer-NX installs themes with NXThemes Installer, which isn't on the SD card. It's downloaded from its "
+           "releases on GitHub to sd:/switch/NXThemesInstaller.nro."),
+        std::vector<ui::DialogButton>{{tr("Not now"), nullptr}, {tr("Download"), [] { downloadInstaller(); }}});
 }
 
 namespace
@@ -590,7 +596,7 @@ void unqueueAndSay(int slot)
     const std::string name = queued->name;
     installs::unqueue(slot);
     sfx::play(sfx::Sound::Back);
-    ui::toast("“" + name + "” won't be installed");
+    ui::toast(trf("“{}” won't be installed", name));
 }
 
 void unqueueAndSay(const std::vector<int>& slots)
@@ -603,7 +609,7 @@ void unqueueAndSay(const std::vector<int>& slots)
     for (int slot : slots)
         installs::unqueue(slot);
     sfx::play(sfx::Sound::Back);
-    ui::toast(std::to_string(slots.size()) + " themes won't be installed");
+    ui::toast(trn("{} theme won't be installed", "{} themes won't be installed", slots.size()));
 }
 
 void openLocal(const library::Entry& entry)
@@ -676,11 +682,11 @@ void deleteLocalPack(const std::string& dir)
         return;
     const size_t count = pack->themes.size();
     scenes().emplace<ui::Dialog>(
-        Icon::Trash, color::kDanger, "Delete “" + pack->name + "”?",
-        "This deletes its " + std::to_string(count) + (count == 1 ? " theme" : " themes") + " from the SD card.",
+        Icon::Trash, color::kDanger, trf("Delete “{}”?", pack->name),
+        trn("This deletes its {} theme from the SD card.", "This deletes its {} themes from the SD card.", count),
         std::vector<ui::DialogButton>{
-            {"Keep it", nullptr},
-            {"Delete",
+            {tr("Keep it"), nullptr},
+            {tr("Delete"),
              [dir] {
                  const auto ok = local::Library::get().removePack(dir);
                  // what was queued from it has nothing to install any more
@@ -692,11 +698,11 @@ void deleteLocalPack(const std::string& dir)
                  }
                  if (!ok)
                  {
-                     showError("Couldn't delete it", ok.error());
+                     showError(tr("Couldn't delete it"), ok.error());
                      return;
                  }
                  sfx::play(sfx::Sound::Back);
-                 ui::toast("Deleted");
+                 ui::toast(tr("Deleted"));
              },
              true}});
 }
@@ -704,13 +710,13 @@ void deleteLocalPack(const std::string& dir)
 void showOnThemezer(const std::string& id, std::optional<themezer::Kind> localKind)
 {
     scenes().push(ui::ProgressOverlay::start<std::expected<Item, themezer::Error>>(
-        {"Looking it up", true, color::kPrimary},
+        {tr("Looking it up"), true, color::kPrimary},
         [id, localKind](ui::TaskProgress&, const CancelToken& token) { return themezer::lookupId(id, token, localKind); },
         [](std::expected<Item, themezer::Error> result) {
             if (result)
                 openFound(*result);
             else
-                showError("Couldn't look it up", result.error());
+                showError(tr("Couldn't look it up"), result.error());
         }));
 }
 
@@ -724,10 +730,10 @@ void deleteLocal(const library::Entry& entry)
     const std::string path = entry.path;
     const int slot = entry.kind == library::Kind::Splash ? installs::kSplashSlot : entry.target;
     scenes().emplace<ui::Dialog>(
-        Icon::Trash, color::kDanger, "Delete “" + entry.name + "”?", "This deletes the file from the SD card.",
+        Icon::Trash, color::kDanger, trf("Delete “{}”?", entry.name), tr("This deletes the file from the SD card."),
         std::vector<ui::DialogButton>{
-            {"Keep it", nullptr},
-            {"Delete",
+            {tr("Keep it"), nullptr},
+            {tr("Delete"),
              [path, slot] {
                  local::Library& library = local::Library::get();
                  const auto& entries = library.entries();
@@ -737,14 +743,14 @@ void deleteLocal(const library::Entry& entry)
                          continue;
                      if (auto removed = library.remove(i); !removed)
                      {
-                         showError("Couldn't delete it", removed.error());
+                         showError(tr("Couldn't delete it"), removed.error());
                          return;
                      }
                      // queued, it isn't any more: there's nothing to install
                      if (const installs::Queued* queued = installs::queued(slot); queued && queued->path == path)
                          installs::unqueue(slot);
                      sfx::play(sfx::Sound::Back);
-                     ui::toast("Deleted");
+                     ui::toast(tr("Deleted"));
                      return;
                  }
              },
@@ -755,20 +761,21 @@ void uninstallPart(int slot)
 {
     const bool splash = slot == installs::kSplashSlot;
     const installed::Part& part = installed::part(slot);
-    const std::string what = part.name.empty() ? (splash ? "the splash" : "the " + installs::slotLabel(slot) + " theme")
-                                               : "“" + part.name + "”";
+    const std::string title = !part.name.empty() ? trf("Uninstall “{}”?", part.name)
+                              : splash           ? std::string(tr("Uninstall the splash?"))
+                                                 : trf("Uninstall the {} theme?", installs::slotLabel(slot));
     scenes().emplace<ui::Dialog>(
-        Icon::Trash, color::kDanger, "Uninstall " + what + "?",
-        splash ? "Hekate's own splash comes back after a restart."
-               : "Nintendo's " + installs::slotLabel(slot) + " comes back after a restart.",
-        std::vector<ui::DialogButton>{{"Keep it", nullptr},
-                                      {"Uninstall",
+        Icon::Trash, color::kDanger, title,
+        splash ? std::string(tr("Hekate's own splash comes back after a restart."))
+               : trf("Nintendo's {} comes back after a restart.", installs::slotLabel(slot)),
+        std::vector<ui::DialogButton>{{tr("Keep it"), nullptr},
+                                      {tr("Uninstall"),
                                        [slot] {
                                            if (auto removed = installed::uninstall(slot); removed)
-                                               ui::toast("Uninstalled: restart the console to see the change",
+                                               ui::toast(tr("Uninstalled: restart the console to see the change"),
                                                          ui::ToastKind::Success);
                                            else
-                                               showError("Couldn't uninstall it", removed.error());
+                                               showError(tr("Couldn't uninstall it"), removed.error());
                                        },
                                        true}});
 }
@@ -799,9 +806,8 @@ void install(const Item& item, bool save)
     }
     if (installs::slotOf(item) < 0)
     {
-        showError(
-            "Couldn't install it",
-            {"This theme doesn't say which part of the HOME Menu it's for.", {}, themezer::ErrorKind::InvalidData});
+        showError(tr("Couldn't install it"), {tr("This theme doesn't say which part of the HOME Menu it's for."), {},
+                                              themezer::ErrorKind::InvalidData});
         return;
     }
     if (const std::string there = onSdCard(item); !there.empty())
@@ -818,7 +824,7 @@ void install(const Item& item, bool save)
             return;
         }
         scenes().push(ui::ProgressOverlay::start<std::expected<void, themezer::Error>>(
-            {"Downloading " + item.name, true, accentOf(item.kind).solid},
+            {trf("Downloading {}", item.name), true, accentOf(item.kind).solid},
             [url = item.downloadUrl, path](ui::TaskProgress& progress, const CancelToken& token) {
                 return themezer::download(url, path, token, &progress.download);
             },
@@ -826,12 +832,12 @@ void install(const Item& item, bool save)
                 if (result)
                     queueAndSay(item, path);
                 else
-                    showError("Couldn't download it", result.error());
+                    showError(tr("Couldn't download it"), result.error());
             }));
         return;
     }
     scenes().push(ui::ProgressOverlay::start<std::expected<std::string, themezer::Error>>(
-        {"Downloading " + item.name, true, accentOf(item.kind).solid},
+        {trf("Downloading {}", item.name), true, accentOf(item.kind).solid},
         [url = item.downloadUrl, folder = folderFor(item), file = fileFor(item)](ui::TaskProgress& progress,
                                                                                   const CancelToken& token) {
             return themezer::downloadInto(url, folder, file, token, &progress.download);
@@ -841,7 +847,7 @@ void install(const Item& item, bool save)
             if (result)
                 queueAndSay(item, *result);
             else
-                showError("Couldn't download it", result.error());
+                showError(tr("Couldn't download it"), result.error());
         }));
 }
 
@@ -849,11 +855,11 @@ void download(const Item& item)
 {
     if (!onSdCard(item).empty())
     {
-        ui::toast("“" + item.name + "” is on the SD card already");
+        ui::toast(trf("“{}” is on the SD card already", item.name));
         return;
     }
     scenes().push(ui::ProgressOverlay::start<std::expected<std::string, themezer::Error>>(
-        {"Downloading " + item.name, true, accentOf(item.kind).solid},
+        {trf("Downloading {}", item.name), true, accentOf(item.kind).solid},
         [url = item.downloadUrl, folder = folderFor(item), file = fileFor(item)](ui::TaskProgress& progress,
                                                                                   const CancelToken& token) {
             return themezer::downloadInto(url, folder, file, token, &progress.download);
@@ -861,9 +867,9 @@ void download(const Item& item)
         [name = item.name](std::expected<std::string, themezer::Error> result) {
             local::Library::get().rescan();
             if (result)
-                ui::toast("“" + name + "” is saved on the SD card", ui::ToastKind::Success);
+                ui::toast(trf("“{}” is saved on the SD card", name), ui::ToastKind::Success);
             else
-                showError("Couldn't download it", result.error());
+                showError(tr("Couldn't download it"), result.error());
         }));
 }
 
@@ -884,7 +890,7 @@ void downloadPack(const Item& pack)
         all.push_back(static_cast<int>(i));
     if (all.empty())
     {
-        ui::toast("This pack has no themes", ui::ToastKind::Warning);
+        ui::toast(tr("This pack has no themes"), ui::ToastKind::Warning);
         return;
     }
     runPackDownloads(pack, all, false, true);
@@ -894,7 +900,7 @@ void openSettings()
 {
     const auto box = [](bool on) { return on ? Icon::SquareCheck : Icon::Square; };
     std::vector<ui::Action> actions;
-    ui::Action music{box(App::get().config().music), "Music"};
+    ui::Action music{box(App::get().config().music), tr("Music")};
     music.toggle = [box](ui::Action& action) {
         Config& config = App::get().config();
         config.music = !config.music;
@@ -902,7 +908,7 @@ void openSettings()
         App::get().applyConfig();
         action.icon = box(config.music);
     };
-    ui::Action sounds{box(App::get().config().sfx), "Sound effects"};
+    ui::Action sounds{box(App::get().config().sfx), tr("Sound effects")};
     sounds.toggle = [box](ui::Action& action) {
         Config& config = App::get().config();
         config.sfx = !config.sfx;
@@ -912,7 +918,7 @@ void openSettings()
     };
     actions.push_back(std::move(music));
     actions.push_back(std::move(sounds));
-    ui::Action updates{box(App::get().config().updateCheck), "Check SD card for updates"};
+    ui::Action updates{box(App::get().config().updateCheck), tr("Check SD card for updates")};
     updates.toggle = [box](ui::Action& action) {
         Config& config = App::get().config();
         config.updateCheck = !config.updateCheck;
@@ -920,26 +926,26 @@ void openSettings()
         action.icon = box(config.updateCheck);
     };
     actions.push_back(std::move(updates));
-    scenes().emplace<ui::ActionSheet>("Settings", std::move(actions), color::kPrimary);
+    scenes().emplace<ui::ActionSheet>(tr("Settings"), std::move(actions), color::kPrimary);
 }
 
 void openId()
 {
-    const auto typed = askText("ID (find it on themezer.net)", "", 64);
+    const auto typed = askText(tr("ID (find it on themezer.net)"), "", 64);
     if (!typed || typed->empty())
         return;
     const std::string id = *typed;
     scenes().push(ui::ProgressOverlay::start<std::expected<Item, themezer::Error>>(
-        {"Looking up " + id, true, color::kPrimary},
+        {trf("Looking up {}", id), true, color::kPrimary},
         [id](ui::TaskProgress&, const CancelToken& token) { return themezer::lookupId(id, token); },
         [](std::expected<Item, themezer::Error> result) {
             if (result)
                 openFound(*result);
             else if (result.error().kind == themezer::ErrorKind::NotFound)
-                scenes().emplace<ui::Dialog>(Icon::SearchEmpty, color::kTextDim, "Nothing found",
+                scenes().emplace<ui::Dialog>(Icon::SearchEmpty, color::kTextDim, tr("Nothing found"),
                                              result.error().message);
             else
-                showError("Couldn't look it up", result.error());
+                showError(tr("Couldn't look it up"), result.error());
         }));
 }
 
@@ -948,7 +954,7 @@ void openQueue()
     const int count = installs::queuedCount();
     if (count == 0)
     {
-        ui::toast("Nothing is queued yet. Install a theme or a splash to queue it.");
+        ui::toast(tr("Nothing is queued yet. Install a theme or a splash to queue it."));
         return;
     }
     // what's queued, each with its part's icon; then leaving to install them, last, so a quick A doesn't
@@ -959,12 +965,12 @@ void openQueue()
         if (!queued)
             continue;
         actions.push_back({slot == installs::kSplashSlot ? Icon::Splash : targetIcon(slot), queued->name,
-                           installs::slotLabel(slot) + " · A cancels its install", true, false,
+                           trf("{} · A cancels its install", installs::slotLabel(slot)), true, false,
                            [slot] { unqueueAndSay(slot); }});
     }
-    actions.push_back({Icon::Power, "Exit and install", "Themezer-NX closes and NXThemes Installer installs them",
+    actions.push_back({Icon::Power, tr("Exit and install"), tr("Themezer-NX closes and NXThemes Installer installs them"),
                        canInstall(), false, exitApp, nullptr, ui::key::kPlus});
-    scenes().emplace<ui::ActionSheet>("Queued installs (" + std::to_string(count) + ")", std::move(actions),
+    scenes().emplace<ui::ActionSheet>(trf("Queued installs ({})", std::to_string(count)), std::move(actions),
                                       color::kPrimary, 0);
 }
 
@@ -984,7 +990,7 @@ std::expected<void, themezer::Error> downloadNro(const updates::Release& release
         return {};
     unlink(staged.c_str());
     return std::unexpected(
-        themezer::Error{"What came wasn't the whole app. Try again later.", {}, themezer::ErrorKind::InvalidData});
+        themezer::Error{tr("What came wasn't the whole app. Try again later."), {}, themezer::ErrorKind::InvalidData});
 }
 
 void updateApp()
@@ -995,14 +1001,14 @@ void updateApp()
     const updates::Release release = *found;
     const std::string staged = App::get().updatePath();
     scenes().push(ui::ProgressOverlay::start<std::expected<void, themezer::Error>>(
-        {"Updating Themezer-NX to " + release.version, true, color::kPrimary},
+        {trf("Updating Themezer-NX to {}", release.version), true, color::kPrimary},
         [release, staged](ui::TaskProgress& progress, const CancelToken& token) {
             return downloadNro(release, staged, progress, token);
         },
         [release](std::expected<void, themezer::Error> result) {
             if (!result)
             {
-                showError("Couldn't download Themezer-NX " + release.version, result.error());
+                showError(trf("Couldn't download Themezer-NX {}", release.version), result.error());
                 return;
             }
             updates::done(updates::Program::App);
@@ -1013,7 +1019,7 @@ void updateApp()
             if (restart)
                 App::get().quit();
             else
-                ui::toast("Themezer-NX " + release.version + " is ready: it opens the next time you start it",
+                ui::toast(trf("Themezer-NX {} is ready: it opens the next time you start it", release.version),
                           ui::ToastKind::Success);
         }));
 }
@@ -1027,7 +1033,7 @@ void updateInstaller()
     const updates::Release release = *found;
     const std::string path = installed;
     scenes().push(ui::ProgressOverlay::start<std::expected<void, themezer::Error>>(
-        {"Updating NXThemes Installer to " + release.version, true, color::kPrimary},
+        {trf("Updating NXThemes Installer to {}", release.version), true, color::kPrimary},
         [release, path](ui::TaskProgress& progress, const CancelToken& token) -> std::expected<void, themezer::Error> {
             const std::string staged = path + ".new";
             if (auto done = downloadNro(release, staged, progress, token); !done)
@@ -1039,11 +1045,11 @@ void updateInstaller()
         [release](std::expected<void, themezer::Error> result) {
             if (!result)
             {
-                showError("Couldn't update NXThemes Installer", result.error());
+                showError(tr("Couldn't update NXThemes Installer"), result.error());
                 return;
             }
             updates::done(updates::Program::Installer);
-            ui::toast("NXThemes Installer " + release.version + " is installed", ui::ToastKind::Success);
+            ui::toast(trf("NXThemes Installer {} is installed", release.version), ui::ToastKind::Success);
         }));
 }
 void confirmUpdate(updates::Program program)
@@ -1053,17 +1059,18 @@ void confirmUpdate(updates::Program program)
         return;
     auto& dialog = scenes().emplace<ui::Dialog>(
         Icon::Refresh, color::kPrimary,
-        (program == updates::Program::App ? "Version " : "NXThemes Installer ") + release->version + " is available",
-        "You have version " + release->current,
-        std::vector<ui::DialogButton>{{"Not now", nullptr},
-            {"Install", [program] {
+        program == updates::Program::App ? trf("Version {} is available", release->version)
+                                         : trf("NXThemes Installer {} is available", release->version),
+        trf("You have version {}", release->current),
+        std::vector<ui::DialogButton>{{tr("Not now"), nullptr},
+            {tr("Install"), [program] {
                 if (program == updates::Program::App)
                     updateApp();
                 else
                     updateInstaller();
             }}});
     if (!release->notes.empty())
-        dialog.setNotes("Version " + release->version, release->notes);
+        dialog.setNotes(trf("Version {}", release->version), release->notes);
 }
 } // namespace
 
@@ -1071,17 +1078,18 @@ void openUpdates()
 {
     std::vector<ui::Action> actions;
     if (const updates::Release* app = updates::available(updates::Program::App))
-        actions.push_back({Icon::Refresh, "Themezer-NX " + app->version,
-                           "You have " + app->current + ". Themezer-NX restarts into it.", true, false,
+        actions.push_back({Icon::Refresh, "Themezer-NX " + app->version, // i18n: English (names)
+                           trf("You have {}. Themezer-NX restarts into it.", app->current), true, false,
                            [] { confirmUpdate(updates::Program::App); }});
     if (const updates::Release* installer = updates::available(updates::Program::Installer))
-        actions.push_back({Icon::Refresh, "NXThemes Installer " + installer->version,
-                           "You have " + installer->current + ".", true, false, [] { confirmUpdate(updates::Program::Installer); }});
+        actions.push_back({Icon::Refresh, "NXThemes Installer " + installer->version, // i18n: English (names)
+                           trf("You have {}.", installer->current), true, false,
+                           [] { confirmUpdate(updates::Program::Installer); }});
     const auto& items = itemupdates::found();
     if (!items.empty())
     {
-        actions.push_back({Icon::Download, "Update all (" + std::to_string(items.size()) + ")",
-                           "Each is downloaded again and takes the place of the old file.", true, false,
+        actions.push_back({Icon::Download, trf("Update all ({})", std::to_string(items.size())),
+                           tr("Each is downloaded again and takes the place of the old file."), true, false,
                            [] { updateItems(itemupdates::found()); }});
         for (const Item& item : items)
             actions.push_back({iconOf(item.kind), item.name, itemupdates::describe(item), true, false,
@@ -1089,10 +1097,10 @@ void openUpdates()
     }
     if (actions.empty())
     {
-        ui::toast("Everything is up to date");
+        ui::toast(tr("Everything is up to date"));
         return;
     }
-    scenes().emplace<ui::ActionSheet>("Updates", std::move(actions), color::kPrimary, 0);
+    scenes().emplace<ui::ActionSheet>(tr("Updates"), std::move(actions), color::kPrimary, 0);
 }
 
 void updateItems(const std::vector<Item>& items)
@@ -1100,13 +1108,13 @@ void updateItems(const std::vector<Item>& items)
     // a check that's still running would find what's updated now as old as it was
     if (itemupdates::checking())
     {
-        ui::toast("Still checking for updates. Try again in a moment.", ui::ToastKind::Warning);
+        ui::toast(tr("Still checking for updates. Try again in a moment."), ui::ToastKind::Warning);
         return;
     }
     auto plans = itemupdates::plan(items);
     if (plans.empty())
     {
-        ui::toast("That isn't on the SD card any more", ui::ToastKind::Warning);
+        ui::toast(tr("That isn't on the SD card any more"), ui::ToastKind::Warning);
         return;
     }
     runUpdates(std::move(plans), items.size(), std::any_of(items.begin(), items.end(), installedCopy));
@@ -1117,7 +1125,7 @@ std::optional<ui::Action> updateAction(themezer::Kind kind, const std::string& i
     const Item* newer = itemupdates::find(kind, id);
     if (!newer)
         return std::nullopt;
-    return ui::Action{Icon::Download, "Update", itemupdates::describe(*newer), true, false,
+    return ui::Action{Icon::Download, tr("Update"), itemupdates::describe(*newer), true, false,
                       [item = *newer] { updateItems({item}); }};
 }
 
@@ -1125,24 +1133,24 @@ void checkForUpdates()
 {
     if (!local::Library::get().scanned())
     {
-        ui::toast("Still reading the SD card");
+        ui::toast(tr("Still reading the SD card"));
         return;
     }
     if (itemupdates::checking())
     {
-        ui::toast("Already checking");
+        ui::toast(tr("Already checking"));
         return;
     }
-    ui::toast("Checking the SD card's items for updates");
+    ui::toast(tr("Checking the SD card's items for updates"));
     itemupdates::check([](const std::expected<size_t, themezer::Error>& result) {
         if (!result)
         {
             if (result.error().kind != themezer::ErrorKind::Cancelled)
-                showError("Couldn't check for updates", result.error());
+                showError(tr("Couldn't check for updates"), result.error());
             return;
         }
         if (*result == 0)
-            ui::toast("Everything on the SD card is up to date");
+            ui::toast(tr("Everything on the SD card is up to date"));
         else
             openUpdates();
     });
@@ -1154,17 +1162,19 @@ void openMenu()
     std::vector<ui::Action> actions;
     if (queued > 0)
         actions.push_back(
-            {Icon::Queue, "Queued installs (" + std::to_string(queued) + ")", "", true, false, [] { openQueue(); }});
+            {Icon::Queue, trf("Queued installs ({})", std::to_string(queued)), "", true, false, [] { openQueue(); }});
     if (const int newer = updates::availableCount() + static_cast<int>(itemupdates::count()); newer > 0)
         actions.push_back(
-            {Icon::Refresh, "Updates (" + std::to_string(newer) + ")", "", true, false, [] { openUpdates(); }});
-    actions.push_back({Icon::Search, "Check themes for updates", "", true, false, [] { checkForUpdates(); }});
-    actions.push_back({Icon::Settings, "Settings", "", true, false, [] { openSettings(); }});
-    actions.push_back({Icon::Info, "About and licenses", "", true, false, [] { openAbout(); }});
+            {Icon::Refresh, trf("Updates ({})", std::to_string(newer)), "", true, false, [] { openUpdates(); }});
+    actions.push_back({Icon::Search, tr("Check themes for updates"), "", true, false, [] { checkForUpdates(); }});
+    actions.push_back({Icon::Settings, tr("Settings"), "", true, false, [] { openSettings(); }});
+    actions.push_back({Icon::Info, tr("About and licenses"), "", true, false, [] { openAbout(); }});
     actions.push_back({Icon::Power,
-                       queued > 0 && canInstall() ? "Exit and install (" + std::to_string(queued) + ")" : "Exit", "",
+                       queued > 0 && canInstall() ? trf("Exit and install ({})", std::to_string(queued))
+                                                  : std::string(tr("Exit")),
+                       "",
                        true, false, exitApp, nullptr, ui::key::kPlus});
-    scenes().emplace<ui::ActionSheet>("Themezer", std::move(actions), color::kPrimary);
+    scenes().emplace<ui::ActionSheet>("Themezer", std::move(actions), color::kPrimary); // i18n: English (the name)
 }
 
 #ifdef TZ_DESKTOP
@@ -1199,13 +1209,13 @@ void testDownload(const std::string& url)
     jobs::run(jobs::Lane::Network, [url] {
         net::Progress progress;
         auto result = themezer::download(url, "/Themes/ThemezerNX/local-test.nxtheme", CancelToken{}, &progress);
-        jobs::post([result] { if (!result) showError("Couldn't download it", result.error()); });
+        jobs::post([result] { if (!result) showError(tr("Couldn't download it"), result.error()); });
     });
 }
 
 void testError(bool network)
 {
-    showError("Couldn't load the theme",
+    showError(tr("Couldn't load the theme"),
               {network ? "Couldn't reach Themezer. Check the console's internet connection and try again."
                        : "The theme file couldn't be understood.",
                network ? "Connection refused" : "/Themes/ThemezerNX/example.nxtheme",

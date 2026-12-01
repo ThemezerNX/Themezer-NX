@@ -26,6 +26,8 @@ constexpr PlSharedFontType kFonts[] = {
 constexpr size_t kFontCount = std::size(kFonts);
 
 PlFontData fontData[kFontCount];
+// the font Chinese characters and the like are looked for in first: the language's (Standard is Japanese)
+size_t cjkFont = 0;
 bool fontLoaded[kFontCount] = {};
 std::map<int, TTF_Font*> fonts[kFontCount];
 
@@ -90,13 +92,21 @@ std::vector<Run> runs(std::string_view text, int size)
         const size_t start = i;
         const uint32_t cp = next(text, i);
         size_t chosen = 0;
-        for (size_t f = 0; f < kFontCount; ++f)
+        TTF_Font* preferred = cp >= 0x2E80 && cjkFont ? font(cjkFont, size) : nullptr;
+        if (preferred && TTF_GlyphIsProvided32(preferred, cp))
         {
-            TTF_Font* candidate = font(f, size);
-            if (candidate && TTF_GlyphIsProvided32(candidate, cp))
+            chosen = cjkFont;
+        }
+        else
+        {
+            for (size_t f = 0; f < kFontCount; ++f)
             {
-                chosen = f;
-                break;
+                TTF_Font* candidate = font(f, size);
+                if (candidate && TTF_GlyphIsProvided32(candidate, cp))
+                {
+                    chosen = f;
+                    break;
+                }
             }
         }
         if (!out.empty() && (cp == ' ' || out.back().font == chosen))
@@ -208,8 +218,9 @@ const Line* render(std::string_view text, int size)
 
 } // namespace
 
-bool initText()
+bool initText(std::string_view language)
 {
+    cjkFont = language == "zh-Hans" ? 1 : language == "zh-Hant" ? 3 : language == "ko" ? 4 : 0;
     if (R_FAILED(plInitialize(PlServiceType_User)))
         return false;
     for (size_t i = 0; i < kFontCount; ++i)

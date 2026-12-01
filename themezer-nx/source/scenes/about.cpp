@@ -12,6 +12,7 @@
 #include "ui/scene.hpp"
 #include "ui/widgets.hpp"
 
+#include "core/strings.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -37,17 +38,16 @@ constexpr float kTextInset = 28;
 constexpr float kFriction = 3;       // how fast a fling slows down, as in the grids
 constexpr float kHeldSpeed = 900;    // pixels a second, while up or down is held
 
-const char* kCredits =
-    "Themezer-NX is made by suchmememanyskill and Migush. Thanks to Exelix11 for NXThemesInstaller, "
-    "which installs what the app downloads, and for the help with cURL. The icons are Lucide's.";
-
 class AboutScene final : public ui::Scene
 {
 public:
     AboutScene()
     {
         sfx::play(sfx::Sound::Open);
-        std::string text = kCredits;
+        // the licences after it stay in English
+        std::string text = tr("Themezer-NX is made by suchmememanyskill and Migush. Thanks to Exelix11 for "
+                              "NXThemesInstaller, which installs what the app downloads, and for the help with cURL. "
+                              "The icons are Lucide's.");
         if (FILE* file = std::fopen("romfs:/licenses.txt", "rb"))
         {
             text += "\n\n";
@@ -126,14 +126,14 @@ public:
                 y += brandHeight(Brand::Icon) + 24;
                 drawText("Themezer-NX", kColumnX + kColumnW / 2, y, metric::kTextTitle, color::kText, Align::Center);
                 y += lineHeight(metric::kTextTitle);
-                drawText("Version " APP_VERSION, kColumnX + kColumnW / 2, y, metric::kTextNormal, color::kTextDim,
+                drawText(trf("Version {}", APP_VERSION), kColumnX + kColumnW / 2, y, metric::kTextNormal, color::kTextDim,
                          Align::Center);
                 y += lineHeight(metric::kTextNormal) + 24;
-                y += drawWrapped("Free software under the GNU General Public License, version 3, with ABSOLUTELY NO "
-                                 "WARRANTY. You may share and change it under that license.",
+                y += drawWrapped(tr("Free software under the GNU General Public License, version 3, with ABSOLUTELY "
+                                    "NO WARRANTY. You may share and change it under that license."),
                                  kColumnX, y, kColumnW, metric::kTextSmall, color::kTextDim, 0, Align::Center);
                 y += 24;
-                drawText("Source code", kColumnX + kColumnW / 2, y, metric::kTextSmall, color::kTextDim, Align::Center);
+                drawText(tr("Source code"), kColumnX + kColumnW / 2, y, metric::kTextSmall, color::kTextDim, Align::Center);
                 y += lineHeight(metric::kTextSmall);
                 drawText("github.com/ThemezerNX/Themezer-NX", kColumnX + kColumnW / 2, y, metric::kTextSmall - 2,
                          color::kText, Align::Center, kColumnW);
@@ -142,7 +142,7 @@ public:
             {
                 const Layer panel((1 - shown) * 40, 0, 1);
                 roundedRect(kPanelX, kPanelY, kPanelW, kPanelH, metric::kRadius, color::kSurfaceSolid);
-                drawText("Credits and licenses", kPanelX + kTextInset, textTop(kPanelY + kHeader / 2, metric::kTextLarge),
+                drawText(tr("Credits and licenses"), kPanelX + kTextInset, textTop(kPanelY + kHeader / 2, metric::kTextLarge),
                          metric::kTextLarge, color::kText);
                 pushClip(kPanelX, kPanelY + kHeader, kPanelW, kPanelH - kHeader);
                 const float step = lineHeight(metric::kTextSmall);
@@ -170,7 +170,7 @@ private:
     float appear_ = 0;
     bool leaving_ = false;
     ui::HintBar hintBar_;
-    std::vector<ui::Hint> hints_{{ui::key::kDown, "Scroll"}, {ui::key::kB, "Back"}};
+    std::vector<ui::Hint> hints_{{ui::key::kDown, tr("Scroll")}, {ui::key::kB, tr("Back")}};
 };
 
 } // namespace

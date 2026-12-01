@@ -17,7 +17,7 @@ int main(int argc, char** argv)
 #endif
     std::set_terminate([] {
         // what was thrown, for the journal: "std::bad_alloc" is the heap without a piece big enough
-        const char* why = "no exception";
+        const char* why = "no exception"; // i18n: English (the journal)
         try
         {
             if (const auto thrown = std::current_exception())
@@ -29,9 +29,9 @@ int main(int argc, char** argv)
         }
         catch (...)
         {
-            why = "an unknown exception";
+            why = "an unknown exception"; // i18n: English
         }
-        std::fputs("Themezer-NX: the app stopped on a fatal error\n", stderr);
+        std::fputs("Themezer-NX: the app stopped on a fatal error\n", stderr); // i18n: English
         tz::session::saveFatal(why);
 #ifndef TZ_DESKTOP
         // not abort: in homebrew that returns to hbloader, which unloads the app while its other threads still run,

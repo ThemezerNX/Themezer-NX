@@ -1,5 +1,6 @@
 #include "services/reporter.hpp"
 
+#include "core/strings.hpp"
 #include "sys/log.hpp"
 #include "ui/overlays.hpp"
 #include <string_view>
@@ -35,14 +36,14 @@ void send(Report report)
     if (std::string_view(APP_VERSION).contains("-dev"))
     {
         log::info("A development build doesn't send the report (%zu bytes)", toJson(report).size());
-        ui::toast("Not sent: development builds don't share errors");
+        ui::toast(tr("Not sent: development builds don't share errors"));
         return;
     }
     jobs::run(jobs::Lane::Network,
               [url, body = toJson(report)] {
                   auto response = net::post(url, body, "application/json");
                   bool ok = response.curlCode == 0 && response.status == 204;
-                  jobs::post([ok] { ui::toast(ok ? "Error shared. Thanks!" : "Couldn't share the error"); });
+                  jobs::post([ok] { ui::toast(ok ? tr("Error shared. Thanks!") : tr("Couldn't share the error")); });
               });
 }
 } // namespace

@@ -1,5 +1,6 @@
 #include "services/item_updates.hpp"
 
+#include "core/strings.hpp"
 #include "sys/log.hpp"
 #include "domain/library.hpp"
 #include "domain/names.hpp"
@@ -369,15 +370,15 @@ std::vector<Plan> plan(const std::vector<themezer::Item>& wanted)
 
 std::string describe(const themezer::Item& item)
 {
-    std::string text = "Updated " + themezer::dateOf(item.updatedAt);
+    std::string text = trf("Updated {}", themezer::dateOf(item.updatedAt));
     const local::Pack* folder = item.kind == themezer::Kind::Packs ? folderOf(item) : nullptr;
     if (!folder || item.themes.empty())
         return text;
     const outdated::PackDiff diff = diffOf(item, *folder);
     if (!diff.added.empty())
-        text += ", adds " + std::to_string(diff.added.size()) + (diff.added.size() == 1 ? " theme" : " themes");
+        text += trn(", adds {} theme", ", adds {} themes", diff.added.size());
     if (!diff.removed.empty())
-        text += ", moves " + std::to_string(diff.removed.size()) + " out of the folder";
+        text += trn(", moves {} out of the folder", ", moves {} out of the folder", diff.removed.size());
     return text;
 }
 

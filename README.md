@@ -34,11 +34,23 @@ Then:
 ```sh
 make                              # themezer-nx/themezer-nx.nro and themezer-nx.elf
 make -C themezer-nx/desktop       # the app for your computer, with SDL2
-make -C themezer-nx/desktop test  # unit tests, on your computer
+make -C themezer-nx/desktop test  # unit tests, on your computer (with AddressSanitizer), and the translations check
 make -C themezer-nx update-certs  # the newest Mozilla CA list, from curl.se
 ```
 
 To look at the UI on a computer, run `./desktop/themezer-nx-desktop` from `themezer-nx/`, where `romfs:` is. The desktop build needs SDL2, SDL2_image, SDL2_ttf and curl, and its Makefile looks for SDL2 under `/opt/homebrew`.
+
+### Translations
+
+The app speaks the console's language: `themezer-nx/romfs/lang/<code>.json` maps each English text to its translation (Japanese, French, German, Italian, Spanish, Dutch, Portuguese, Russian, Korean, and Simplified and Traditional Chinese), and a text without one shows in English. The English in the code is the key (`source/core/strings.hpp`):
+
+- `tr("Back")` for a text, `trf("Delete “{}”?", name)` to fill in its `{}`s in order.
+- `trn("{} theme", "{} themes", count)` for a text with a count, which fills its first `{}`. Its value in a translation is an array of the language's plural forms (`core/plural.hpp`): one for Japanese, Chinese and Korean, three for Russian, two for the rest.
+- Give them string literals, both arms of a `?:` at most: `tools/i18n.py` finds the keys in the code. Translate where a text is made, not where it's drawn.
+
+After changing a text, `python3 tools/i18n.py sync` adds it to every language's file, empty, and drops what the code doesn't have any more. `make -C themezer-nx/desktop test` runs `tools/i18n.py check`, which fails on a text that isn't translated, a stale key, a `{}` too many or too few, plural forms of the wrong length, and English left in the code outside `tr()`. English that is never shown (file names, the API's words, the log, what's sent to the developers) is marked `// i18n: English`, or its file is listed in `tools/i18n.py`. Names (Themezer, NXThemes Installer, Hekate, HOME) and the log stay English. Regional variants (Canadian French, Latin American Spanish, Brazilian Portuguese) use their base language's file; British and American English use the code's text.
+
+To see a language on a computer, start the desktop build with `THEMEZER_LANGUAGE=de` (or `ja`, `zh-Hant`, `fr-CA`...: the Switch's codes). When labels don't fit the hint bar, the longest are cut short to the same width.
 
 CI runs the unit tests and builds on every push, refreshing the CA list before each build and failing if the licence notices are out of date (`tools/make_licenses.py` regenerates them). A `vX.Y.Z` tag publishes a release with the `.nro` and a zipped `.elf`, which has the debug info for looking up a crash's addresses.
 

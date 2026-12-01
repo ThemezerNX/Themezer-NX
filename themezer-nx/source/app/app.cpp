@@ -1,6 +1,7 @@
 #include "app/app.hpp"
 
 #include "app/autopilot.hpp"
+#include "core/strings.hpp"
 #include "sys/log.hpp"
 #include "domain/installs.hpp"
 #include "gfx/draw.hpp"
@@ -110,10 +111,21 @@ int App::run(const char* self)
         // never block on nxlink: a stalled socket drops lines instead of holding up the log's writer
         fcntl(nxlink, F_SETFL, fcntl(nxlink, F_GETFL, 0) | O_NONBLOCK);
     }
+    // the console's language, before anything shows a text: workers make texts too
+    SetLanguage setLanguage = SetLanguage_ENUS;
+    if (R_SUCCEEDED(setInitialize()))
+    {
+        u64 code = 0;
+        if (R_SUCCEEDED(setGetSystemLanguage(&code)))
+            setMakeLanguage(code, &setLanguage);
+        setExit();
+    }
+    loadTranslations(languageCode(setLanguage));
+    log::info("Language: %s (%d)", language(), static_cast<int>(setLanguage));
     nifmInitialize(NifmServiceType_User);
     psmInitialize();
     status_ = readStatus();
-    if (!gfx::init() || !gfx::initText())
+    if (!gfx::init() || !gfx::initText(language()))
     {
         log::error("Couldn't start the screen: %s", SDL_GetError());
         gfx::exit();
@@ -143,9 +155,9 @@ int App::run(const char* self)
     updates::check([] {
         const updates::Release* app = updates::available(updates::Program::App);
         const updates::Release* installer = updates::available(updates::Program::Installer);
-        ui::toast(app && installer ? std::string("2 updates available")
-                  : app            ? "Update available: Themezer-NX " + app->version
-                                   : "Update available: NXThemes Installer " + installer->version);
+        ui::toast(app && installer ? tr("2 updates available")
+                  : app            ? trf("Update available: Themezer-NX {}", app->version)
+                                   : trf("Update available: NXThemes Installer {}", installer->version));
     });
 
     ui::InputReader reader;
@@ -156,10 +168,9 @@ int App::run(const char* self)
     {
         const installed::Part& part = installed::part(slot);
         if (part.custom)
-            parts += (parts.empty() ? "" : ", ") + installs::slotLabel(slot) +
-                     (part.name.empty() ? "" : " (" + part.name + ")");
+            parts += (parts.empty() ? "" : ", ") + std::to_string(slot) + (part.name.empty() ? "" : " " + part.name);
     }
-    log::info("Installed: %s", parts.empty() ? "nothing" : parts.c_str());
+    log::info("Installed in slots: %s", parts.empty() ? "nothing" : parts.c_str());
     // after the scan: run pending migrations (recorded in settings), then toast what Themezer has newer
     local::Library::get().rescan([] {
         migrate::run(
@@ -176,8 +187,8 @@ int App::run(const char* self)
                     if (!found)
                         log::warn("Item updates: %s (%s)", found.error().message.c_str(), found.error().detail.c_str());
                     else if (*found > 0)
-                        ui::toast(*found == 1 ? std::string("1 item on the SD card has an update")
-                                              : std::to_string(*found) + " items on the SD card have updates");
+                        ui::toast(trn("{} item on the SD card has an update", "{} items on the SD card have updates",
+                                      *found));
                 });
             });
     });
@@ -189,11 +200,16 @@ int App::run(const char* self)
     if (lastSession)
     {
         const auto report = std::move(*lastSession);
-        scenes_.emplace<ui::Dialog>(gfx::Icon::Warning, gfx::color::kWarning, report.message,
-                                    "Do you want to share with the developers what happened last time?",
+        // the report says it in English, for the developers
+        const char* title = report.kindText == "crash"         ? tr("Themezer-NX crashed")
+                            : report.kindText == "freeze"      ? tr("Themezer-NX froze")
+                            : report.kindText == "fatal error" ? tr("Themezer-NX stopped on an error")
+                                                               : tr("Themezer-NX closed unexpectedly");
+        scenes_.emplace<ui::Dialog>(gfx::Icon::Warning, gfx::color::kWarning, title,
+                                    tr("Do you want to share with the developers what happened last time?"),
             std::vector<ui::DialogButton>{
-                {"Not now", nullptr},
-                {"Share", [report] { report::shareLastSession(report); }}});
+                {tr("Not now"), nullptr},
+                {tr("Share"), [report] { report::shareLastSession(report); }}});
     }
     float last = gfx::time();
     while (appletMainLoop() && !quitting_ && !scenes_.empty())

@@ -5,7 +5,8 @@
 // --test-https <urls...> checks read-only requests without the UI; THEMEZER_CA_DATE="Jan 1 2020" exercises the
 // abandoned-build certificate fallback (desktop only). SDL_VIDEODRIVER=dummy runs without a window; THEMEZER_SD=folder holds
 // the SD card's /Themes, /switch, /atmosphere and /bootloader (an empty folder/switch/NXThemesInstaller.nro lets installing
-// be tried); THEMEZER_EXIT_AFTER_SCRIPT=1 quits when the script ends.
+// be tried); THEMEZER_EXIT_AFTER_SCRIPT=1 quits when the script ends; THEMEZER_LANGUAGE=de (ja, zh-Hant, fr-CA...: the
+// Switch's codes) is the console's language.
 //
 // A script has a command a line: "wait <frames>", "press <key>", "hold <key> <frames>", "tap <x> <y>",
 // "error storage|network" opens a test error dialog.
@@ -505,6 +506,31 @@ Result nifmGetInternetConnectionStatus(NifmInternetConnectionType*, u32*, NifmIn
 {
     *status = NifmInternetConnectionStatus_Connected;
     return 0;
+}
+
+Result setGetSystemLanguage(u64* LanguageCode)
+{
+    // as the Switch has it: the code's letters in the bytes of a u64
+    const char* code = std::getenv("THEMEZER_LANGUAGE");
+    if (!code || !*code)
+        code = "en-US";
+    *LanguageCode = 0;
+    std::memcpy(LanguageCode, code, std::min<size_t>(std::strlen(code), 8));
+    return 0;
+}
+Result setMakeLanguage(u64 LanguageCode, SetLanguage* Language)
+{
+    static const char* const codes[] = {"ja", "en-US", "fr", "de", "it", "es", "zh-CN", "ko", "nl", "pt", "ru",
+                                        "zh-TW", "en-GB", "fr-CA", "es-419", "zh-Hans", "zh-Hant", "pt-BR"};
+    char code[9] = {};
+    std::memcpy(code, &LanguageCode, 8);
+    for (int i = 0; i < SetLanguage_Total; ++i)
+        if (std::strcmp(code, codes[i]) == 0)
+        {
+            *Language = static_cast<SetLanguage>(i);
+            return 0;
+        }
+    return 1;
 }
 
 Result romfsInit(void)

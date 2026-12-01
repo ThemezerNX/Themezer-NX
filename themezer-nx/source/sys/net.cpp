@@ -96,6 +96,7 @@ void loadCaCerts(const std::string& bundle)
     }
     const auto* infos = reinterpret_cast<const SslBuiltInCertificateInfo*>(builtIns.data());
     caCerts.clear();
+    // i18n: English
     constexpr std::string_view kBegin = "-----BEGIN CERTIFICATE-----", kEnd = "-----END CERTIFICATE-----";
     for (size_t begin = bundle.find(kBegin); begin != std::string::npos; begin = bundle.find(kBegin, begin + 1))
     {
@@ -509,7 +510,7 @@ Response download(const std::string& url, FILE* file, const CancelToken* token, 
 Response post(const std::string& url, const std::string& body, const char* contentType, const CancelToken* token,
               long timeoutSeconds)
 {
-    const std::string header = std::string("Content-Type: ") + contentType;
+    const std::string header = std::string("Content-Type: ") + contentType; // i18n: English
     return request(url, token, nullptr, timeoutSeconds, header.c_str(), &body);
 }
 

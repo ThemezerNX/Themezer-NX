@@ -187,6 +187,41 @@ Result envSetNextLoad(const char* path, const char* argv);
 }
 #endif
 
+// The console's language: $THEMEZER_LANGUAGE's code ("de", "ja", "zh-Hant", as the Switch names them), else American
+// English.
+typedef enum
+{
+    SetLanguage_JA = 0,
+    SetLanguage_ENUS = 1,
+    SetLanguage_FR = 2,
+    SetLanguage_DE = 3,
+    SetLanguage_IT = 4,
+    SetLanguage_ES = 5,
+    SetLanguage_ZHCN = 6,
+    SetLanguage_KO = 7,
+    SetLanguage_NL = 8,
+    SetLanguage_PT = 9,
+    SetLanguage_RU = 10,
+    SetLanguage_ZHTW = 11,
+    SetLanguage_ENGB = 12,
+    SetLanguage_FRCA = 13,
+    SetLanguage_ES419 = 14,
+    SetLanguage_ZHHANS = 15,
+    SetLanguage_ZHHANT = 16,
+    SetLanguage_PTBR = 17,
+    SetLanguage_Total,
+} SetLanguage;
+inline Result setInitialize() { return 0; }
+inline void setExit() {}
+#ifdef __cplusplus
+extern "C" {
+#endif
+Result setGetSystemLanguage(u64* LanguageCode);
+Result setMakeLanguage(u64 LanguageCode, SetLanguage* Language);
+#ifdef __cplusplus
+}
+#endif
+
 struct SetSysFirmwareVersion { char display_version[24] = "21.0.0"; };
 inline Result setsysInitialize() { return 0; }
 inline Result setsysGetFirmwareVersion(SetSysFirmwareVersion*) { return 0; }

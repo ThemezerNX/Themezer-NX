@@ -1,5 +1,6 @@
 #include "ui/overlays.hpp"
 
+#include "core/strings.hpp"
 #include "gfx/text.hpp"
 #include "sys/audio.hpp"
 
@@ -30,12 +31,13 @@ std::string downloaded(const net::Progress& download)
     const uint64_t total = download.total.load();
     if (received == 0)
         return {};
-    char text[48];
-    if (total > 0)
-        std::snprintf(text, sizeof(text), "%.1f of %.1f MB", received / 1048576.0, total / 1048576.0);
-    else
-        std::snprintf(text, sizeof(text), "%.1f MB", received / 1048576.0);
-    return text;
+    char done[16];
+    std::snprintf(done, sizeof(done), "%.1f", received / 1048576.0);
+    if (total == 0)
+        return trf("{} MB", done);
+    char whole[16];
+    std::snprintf(whole, sizeof(whole), "%.1f", total / 1048576.0);
+    return trf("{} of {} MB", done, whole);
 }
 
 } // namespace
@@ -248,7 +250,7 @@ Dialog::Dialog(Icon icon, Color iconColor, std::string title, std::string messag
       buttons_(std::move(buttons))
 {
     if (buttons_.empty())
-        buttons_.push_back({"OK", nullptr});
+        buttons_.push_back({tr("OK"), nullptr});
     // an error says so as it opens
     sfx::play(iconColor == color::kDanger ? sfx::Sound::Error : sfx::Sound::Open);
 }
@@ -471,7 +473,7 @@ void ProgressOverlay::draw()
 
     if (options_.cancellable)
     {
-        const char* label = cancelRequested_ ? "Cancelling…" : "Cancel";
+        const char* label = cancelRequested_ ? tr("Cancelling…") : tr("Cancel");
         drawHint(key::kB, label, x + width - 40 - hintWidth(key::kB, label), y + height - 36, color::kText,
                  color::kTextDim);
     }

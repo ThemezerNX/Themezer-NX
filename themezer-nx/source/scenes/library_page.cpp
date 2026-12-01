@@ -1,5 +1,6 @@
 #include "scenes/library_page.hpp"
 
+#include "core/strings.hpp"
 #include "app/app.hpp"
 #include "gfx/renderer.hpp"
 #include "gfx/text.hpp"
@@ -45,19 +46,27 @@ std::string lower(std::string text)
     return text;
 }
 
-// What the page's rows are called: "3 packs", "a pack".
-const char* nameOf(Kind kind, bool one)
+// How many rows the page has: "5,004 themes".
+std::string countOf(Kind kind, size_t count)
 {
-    switch (kind)
+    const char* pattern = kind == Kind::Packs      ? trPlural("{} pack", "{} packs", count)
+                          : kind == Kind::Splashes ? trPlural("{} splash", "{} splashes", count)
+                                                   : trPlural("{} theme", "{} themes", count);
+    return format(pattern, {thousands(static_cast<int>(count))});
+}
+
+const char* sortLabel(LibraryPage::Sort sort)
+{
+    switch (sort)
     {
-    case Kind::Packs:
-        return one ? "pack" : "packs";
-    case Kind::Splashes:
-        return one ? "splash" : "splashes";
-    case Kind::Themes:
+    case LibraryPage::Sort::Newest:
+        return tr("Newest first");
+    case LibraryPage::Sort::Name:
+        return tr("Name A-Z");
+    case LibraryPage::Sort::Author:
         break;
     }
-    return one ? "theme" : "themes";
+    return tr("Author A-Z");
 }
 
 } // namespace
@@ -229,8 +238,10 @@ std::shared_ptr<Picture> LibraryPage::backdrop() const
 
 void LibraryPage::search()
 {
-    const std::string guide = std::string("Search the ") + nameOf(kind_, false);
-    const auto text = askText(guide.c_str(), search_);
+    const char* guide = kind_ == Kind::Packs      ? tr("Search the packs")
+                        : kind_ == Kind::Splashes ? tr("Search the splashes")
+                                                  : tr("Search the themes");
+    const auto text = askText(guide, search_);
     if (!text || *text == search_)
         return;
     search_ = *text;
@@ -240,24 +251,23 @@ void LibraryPage::search()
 
 void LibraryPage::chooseSort()
 {
-    constexpr std::pair<Sort, const char*> kSorts[] = {
-        {Sort::Newest, "Newest first"}, {Sort::Name, "Name A-Z"}, {Sort::Author, "Author A-Z"}};
+    constexpr Sort kSorts[] = {Sort::Newest, Sort::Name, Sort::Author};
     constexpr Icon kIcons[] = {Icon::CalendarPlus, Icon::Sort, Icon::User};
     std::vector<ui::Action> actions;
     int current = 0;
     for (size_t i = 0; i < std::size(kSorts); ++i)
     {
-        const Sort sort = kSorts[i].first;
+        const Sort sort = kSorts[i];
         if (sort == sort_)
             current = static_cast<int>(i);
-        ui::Action action{kIcons[i], kSorts[i].second, "", true, false, [this, sort] {
+        ui::Action action{kIcons[i], sortLabel(sort), "", true, false, [this, sort] {
                               sort_ = sort;
                               rebuild();
                           }};
         action.checked = sort == sort_;
         actions.push_back(std::move(action));
     }
-    App::get().scenes().emplace<ui::ActionSheet>("Sort by", std::move(actions), accent().solid, current);
+    App::get().scenes().emplace<ui::ActionSheet>(tr("Sort by"), std::move(actions), accent().solid, current);
 }
 
 void LibraryPage::chooseTarget()
@@ -265,12 +275,13 @@ void LibraryPage::chooseTarget()
     std::vector<ui::Action> actions;
     for (int target = -1; target < themezer::kTargetCount; ++target)
     {
-        ui::Action action{targetIcon(target), target < 0 ? "Every part" : themezer::targetLabel(target), "", true,
+        ui::Action action{targetIcon(target), target < 0 ? tr("Every part") : themezer::targetLabel(target), "", true,
                           false, [this, target] { showTarget(target); }};
         action.checked = target_ == target;
         actions.push_back(std::move(action));
     }
-    App::get().scenes().emplace<ui::ActionSheet>("Show themes for", std::move(actions), accent().solid, target_ + 1);
+    App::get().scenes().emplace<ui::ActionSheet>(tr("Show themes for"), std::move(actions), accent().solid,
+                                                 target_ + 1);
 }
 
 void LibraryPage::choosePacked()
@@ -289,29 +300,26 @@ void LibraryPage::openFilter()
         chooseSort();
         return;
     }
-    const char* sorts[] = {"Newest first", "Name A-Z", "Author A-Z"};
     std::vector<ui::Action> actions;
-    actions.push_back({Icon::Sort, std::string("Sort: ") + sorts[static_cast<size_t>(sort_)], "", true, false,
-                       [this] { chooseSort(); }});
+    actions.push_back({Icon::Sort, trf("Sort: {}", sortLabel(sort_)), "", true, false, [this] { chooseSort(); }});
     actions.push_back({targetIcon(target_),
-                       std::string("Part of the HOME Menu: ") +
-                           (target_ < 0 ? "Every part" : themezer::targetLabel(target_)),
+                       trf("Part of the HOME Menu: {}", target_ < 0 ? tr("Every part") : themezer::targetLabel(target_)),
                        "", true, false, [this] { chooseTarget(); }});
-    actions.push_back({Icon::Pack, std::string("Show: ") + packedLabel(inPack_), "", true, false,
+    actions.push_back({Icon::Pack, trf("Show: {}", packedLabel(inPack_)), "", true, false,
                        [this] { choosePacked(); }});
-    App::get().scenes().emplace<ui::ActionSheet>("Sort & filter", std::move(actions), accent().solid);
+    App::get().scenes().emplace<ui::ActionSheet>(tr("Sort & filter"), std::move(actions), accent().solid);
 }
 
 std::vector<ui::Hint> LibraryPage::hints() const
 {
-    std::vector<ui::Hint> hints{{ui::key::kY, "Search"},
-                                {ui::key::kX, kind_ == Kind::Themes ? "Sort & filter" : "Sort"}};
+    std::vector<ui::Hint> hints{{ui::key::kY, tr("Search")},
+                                {ui::key::kX, kind_ == Kind::Themes ? tr("Sort & filter") : tr("Sort")}};
     if (!search_.empty())
-        hints.push_back({ui::key::kB, "Clear search"});
+        hints.push_back({ui::key::kB, tr("Clear search")});
     if (chipFocus_ >= 0)
-        hints.push_back({ui::key::kA, "Choose"});
+        hints.push_back({ui::key::kA, tr("Choose")});
     else if (!rows_.empty())
-        hints.push_back({ui::key::kA, "Open"});
+        hints.push_back({ui::key::kA, tr("Open")});
     return hints;
 }
 
@@ -399,7 +407,7 @@ void LibraryPage::drawFilters(float top)
     if (local::Library::get().scanned())
     {
         const int count = static_cast<int>(rows_.size());
-        const std::string text = thousands(count) + " " + nameOf(kind_, count == 1);
+        const std::string text = countOf(kind_, count);
         drawText(text, right, textTop(middle, metric::kTextSmall), metric::kTextSmall, color::kTextDim, Align::Right);
         right -= textWidth(text, metric::kTextSmall) + 24;
     }
@@ -412,16 +420,15 @@ void LibraryPage::drawFilters(float top)
             x += width + 10;
         }
     };
-    const char* sorts[] = {"Newest first", "Name A-Z", "Author A-Z"};
     chip(sort_ == Sort::Newest ? Icon::CalendarPlus : (sort_ == Sort::Author ? Icon::User : Icon::Sort),
-         sorts[static_cast<size_t>(sort_)], false, Filter::Sort);
+         sortLabel(sort_), false, Filter::Sort);
     if (kind_ == Kind::Themes)
-        chip(targetIcon(target_), target_ < 0 ? "Every part" : themezer::targetLabel(target_), target_ >= 0,
+        chip(targetIcon(target_), target_ < 0 ? tr("Every part") : themezer::targetLabel(target_), target_ >= 0,
              Filter::Target);
     if (kind_ == Kind::Themes)
         chip(Icon::Pack, packedLabel(inPack_), inPack_.has_value(), Filter::Packed);
     if (!search_.empty())
-        chip(Icon::Search, "“" + search_ + "”", true, Filter::Search);
+        chip(Icon::Search, trf("“{}”", search_), true, Filter::Search);
     if (chipFocus_ >= 0 && chipFocus_ < static_cast<int>(chips_.size()))
         chipRing(chips_[static_cast<size_t>(chipFocus_)].x, top, chips_[static_cast<size_t>(chipFocus_)].width,
                  kFiltersHeight, accent());
@@ -442,7 +449,7 @@ void LibraryPage::draw()
                 content.name = pack->name;
                 content.creator = pack->author;
                 content.icon = Icon::Pack;
-                content.chip = std::to_string(count) + (count == 1 ? " theme" : " themes");
+                content.chip = trn("{} theme", "{} themes", count);
                 content.badge = badgeOf(*pack);
                 content.update = hasUpdate(*pack);
             }
@@ -476,17 +483,20 @@ void LibraryPage::draw()
     else if (rows_.empty())
     {
         const bool filtered = !search_.empty() || target_ >= 0 || inPack_;
-        const std::string what = nameOf(kind_, false);
-        drawEmptyState(filtered ? Icon::SearchEmpty : Icon::SdCard, color::kTextDim,
-                       filtered ? "No results" : "No " + what + " on the SD card yet",
-                       filtered ? (search_.empty() ? std::string("None of the themes on the SD card are shown with these "
-                                                                 "filters.")
-                                                   : "Nothing matches “" + search_ + "”.")
-                       : kind_ == Kind::Packs
-                           ? std::string("The packs you download from Themezer show here, with any other folders of "
-                                         "themes in /Themes.")
-                           : "The " + what + " you download from Themezer show here, with any others in /Themes.",
-                       kGridTop, page::kBottom);
+        const char* title = filtered                 ? tr("No results")
+                            : kind_ == Kind::Packs    ? tr("No packs on the SD card yet")
+                            : kind_ == Kind::Splashes ? tr("No splashes on the SD card yet")
+                                                      : tr("No themes on the SD card yet");
+        const std::string message =
+            filtered ? (search_.empty() ? tr("None of the themes on the SD card are shown with these filters.")
+                                        : trf("Nothing matches “{}”.", search_))
+            : kind_ == Kind::Packs
+                ? tr("The packs you download from Themezer show here, with any other folders of themes in /Themes.")
+            : kind_ == Kind::Splashes
+                ? tr("The splashes you download from Themezer show here, with any others in /Themes.")
+                : tr("The themes you download from Themezer show here, with any others in /Themes.");
+        drawEmptyState(filtered ? Icon::SearchEmpty : Icon::SdCard, color::kTextDim, title, message, kGridTop,
+                       page::kBottom);
     }
     drawFilters(kFiltersTop);
 }

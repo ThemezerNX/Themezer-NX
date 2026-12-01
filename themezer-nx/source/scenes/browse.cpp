@@ -1,5 +1,6 @@
 #include "scenes/browse.hpp"
 
+#include "core/strings.hpp"
 #include "sys/log.hpp"
 #include "app/app.hpp"
 #include "domain/installs.hpp"
@@ -35,18 +36,14 @@ constexpr float kFooter = 96;
 // the next page loads once the selection is this many rows from the end
 constexpr int kRowsAhead = 2;
 
-const char* kindName(Kind kind, int count)
+// "5,004 themes"
+std::string countOf(Kind kind, int count)
 {
-    switch (kind)
-    {
-    case Kind::Packs:
-        return count == 1 ? "pack" : "packs";
-    case Kind::Themes:
-        return count == 1 ? "theme" : "themes";
-    case Kind::Splashes:
-        break;
-    }
-    return count == 1 ? "splash" : "splashes";
+    const unsigned long n = static_cast<unsigned long>(count);
+    const char* pattern = kind == Kind::Packs    ? trPlural("{} pack", "{} packs", n)
+                          : kind == Kind::Themes ? trPlural("{} theme", "{} themes", n)
+                                                 : trPlural("{} splash", "{} splashes", n);
+    return format(pattern, {thousands(count)});
 }
 
 } // namespace
@@ -160,7 +157,7 @@ void BrowsePage::fetchMore()
 
 void BrowsePage::search()
 {
-    const auto text = askText("Search Themezer", query_.search);
+    const auto text = askText(tr("Search Themezer"), query_.search);
     if (!text || *text == query_.search)
         return;
     query_.search = *text;
@@ -192,7 +189,7 @@ void BrowsePage::chooseSort()
             actions.push_back(std::move(action));
         }
     }
-    App::get().scenes().emplace<ui::ActionSheet>("Sort by", std::move(actions), accent().solid, current);
+    App::get().scenes().emplace<ui::ActionSheet>(tr("Sort by"), std::move(actions), accent().solid, current);
 }
 
 void BrowsePage::chooseTarget()
@@ -200,7 +197,7 @@ void BrowsePage::chooseTarget()
     std::vector<ui::Action> actions;
     for (int target = -1; target < themezer::kTargetCount; ++target)
     {
-        ui::Action action{targetIcon(target), target < 0 ? "Every part" : themezer::targetLabel(target), "", true,
+        ui::Action action{targetIcon(target), target < 0 ? tr("Every part") : themezer::targetLabel(target), "", true,
                           false, [this, target] {
                               if (query_.target == target)
                                   return;
@@ -210,7 +207,7 @@ void BrowsePage::chooseTarget()
         action.checked = query_.target == target;
         actions.push_back(std::move(action));
     }
-    App::get().scenes().emplace<ui::ActionSheet>("Show themes for", std::move(actions), accent().solid,
+    App::get().scenes().emplace<ui::ActionSheet>(tr("Show themes for"), std::move(actions), accent().solid,
                                                  query_.target + 1);
 }
 
@@ -231,15 +228,15 @@ void BrowsePage::openFilter()
         return;
     }
     std::vector<ui::Action> actions;
-    actions.push_back({sortIcon(query_.sort), std::string("Sort: ") + themezer::sortLabel(query_.sort, query_.ascending),
-                       "", true, false, [this] { chooseSort(); }});
+    actions.push_back({sortIcon(query_.sort), trf("Sort: {}", themezer::sortLabel(query_.sort, query_.ascending)), "",
+                       true, false, [this] { chooseSort(); }});
     actions.push_back({targetIcon(query_.target),
-                       std::string("Part of the HOME Menu: ") +
-                           (query_.target < 0 ? "Every part" : themezer::targetLabel(query_.target)),
+                       trf("Part of the HOME Menu: {}",
+                           query_.target < 0 ? tr("Every part") : themezer::targetLabel(query_.target)),
                        "", true, false, [this] { chooseTarget(); }});
-    actions.push_back({Icon::Pack, std::string("Show: ") + packedLabel(query_.inPack), "", true, false,
+    actions.push_back({Icon::Pack, trf("Show: {}", packedLabel(query_.inPack)), "", true, false,
                        [this] { choosePacked(); }});
-    App::get().scenes().emplace<ui::ActionSheet>("Sort & filter", std::move(actions), accent().solid);
+    App::get().scenes().emplace<ui::ActionSheet>(tr("Sort & filter"), std::move(actions), accent().solid);
 }
 
 std::vector<ui::Hint> BrowsePage::hints() const
@@ -247,17 +244,17 @@ std::vector<ui::Hint> BrowsePage::hints() const
     std::vector<ui::Hint> hints;
     if (state_ == State::Failed)
     {
-        hints.push_back({ui::key::kA, "Try again"});
+        hints.push_back({ui::key::kA, tr("Try again")});
         return hints;
     }
-    hints.push_back({ui::key::kY, "Search"});
-    hints.push_back({ui::key::kX, query_.kind == Kind::Themes ? "Sort & filter" : "Sort"});
+    hints.push_back({ui::key::kY, tr("Search")});
+    hints.push_back({ui::key::kX, query_.kind == Kind::Themes ? tr("Sort & filter") : tr("Sort")});
     if (!query_.search.empty())
-        hints.push_back({ui::key::kB, "Clear search"});
+        hints.push_back({ui::key::kB, tr("Clear search")});
     if (chipFocus_ >= 0)
-        hints.push_back({ui::key::kA, "Choose"});
+        hints.push_back({ui::key::kA, tr("Choose")});
     else if (!items_.empty())
-        hints.push_back({ui::key::kA, "Open"});
+        hints.push_back({ui::key::kA, tr("Open")});
     return hints;
 }
 
@@ -354,7 +351,7 @@ void BrowsePage::drawFilters(float top)
     float right = metric::kWidth - kSide;
     if (state_ == State::Ready)
     {
-        const std::string count = thousands(itemCount_) + " " + kindName(query_.kind, itemCount_);
+        const std::string count = countOf(query_.kind, itemCount_);
         drawText(count, right, textTop(middle, metric::kTextSmall), metric::kTextSmall, color::kTextDim, Align::Right);
         right -= textWidth(count, metric::kTextSmall) + 24;
     }
@@ -369,14 +366,14 @@ void BrowsePage::drawFilters(float top)
     };
     chip(sortIcon(query_.sort), themezer::sortLabel(query_.sort, query_.ascending), false, Filter::Sort);
     if (query_.kind == Kind::Themes)
-        chip(targetIcon(query_.target), query_.target < 0 ? "Every part" : themezer::targetLabel(query_.target),
+        chip(targetIcon(query_.target), query_.target < 0 ? tr("Every part") : themezer::targetLabel(query_.target),
              query_.target >= 0, Filter::Target);
     if (query_.kind == Kind::Themes)
     {
         chip(Icon::Pack, packedLabel(query_.inPack), query_.inPack.has_value(), Filter::Packed);
     }
     if (!query_.search.empty())
-        chip(Icon::Search, "“" + query_.search + "”", true, Filter::Search);
+        chip(Icon::Search, trf("“{}”", query_.search), true, Filter::Search);
     if (chipFocus_ >= 0 && chipFocus_ < static_cast<int>(chips_.size()))
         chipRing(chips_[static_cast<size_t>(chipFocus_)].x, top, chips_[static_cast<size_t>(chipFocus_)].width,
                  kFiltersHeight, accent());
@@ -404,8 +401,9 @@ void BrowsePage::draw()
                 {
                     drawText(moreError_, x + w / 2, textTop(middle - 16, metric::kTextSmall), metric::kTextSmall,
                              color::kTextDim, Align::Center, w);
-                    const float width = ui::hintWidth(ui::key::kA, "Try again");
-                    ui::drawHint(ui::key::kA, "Try again", x + (w - width) / 2, middle + 20, color::kText,
+                    const char* again = tr("Try again");
+                    const float width = ui::hintWidth(ui::key::kA, again);
+                    ui::drawHint(ui::key::kA, again, x + (w - width) / 2, middle + 20, color::kText,
                                  color::kTextDim);
                 }
                 else
@@ -421,14 +419,14 @@ void BrowsePage::draw()
     }
     else if (state_ == State::Failed)
     {
-        drawEmptyState(Icon::WifiOff, color::kTextDim, "Couldn't load Themezer", error_, kGridTop,
+        drawEmptyState(Icon::WifiOff, color::kTextDim, tr("Couldn't load Themezer"), error_, kGridTop,
                        page::kBottom);
     }
     else if (items_.empty())
     {
-        drawEmptyState(Icon::SearchEmpty, color::kTextDim, query_.search.empty() ? "Nothing here" : "No results",
-                       query_.search.empty() ? "There's nothing of this kind yet."
-                                             : "Nothing matches “" + query_.search + "”. Try other words.",
+        drawEmptyState(Icon::SearchEmpty, color::kTextDim, query_.search.empty() ? tr("Nothing here") : tr("No results"),
+                       query_.search.empty() ? tr("There's nothing of this kind yet.")
+                                             : trf("Nothing matches “{}”. Try other words.", query_.search),
                        kGridTop, page::kBottom);
     }
 

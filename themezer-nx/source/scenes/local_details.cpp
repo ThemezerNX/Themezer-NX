@@ -1,5 +1,6 @@
 #include "scenes/local_details.hpp"
 
+#include "core/strings.hpp"
 #include "app/app.hpp"
 #include "domain/installs.hpp"
 #include "gfx/renderer.hpp"
@@ -73,10 +74,10 @@ int LocalDetailsScene::queuedSlot() const
 std::vector<ui::Hint> LocalDetailsScene::hints() const
 {
     // queued, A takes it out again
-    return {{ui::key::kB, "Back"},
-            {ui::key::kY, "View"},
-            {ui::key::kX, "Options"},
-            {ui::key::kA, queuedSlot() >= 0 ? "Cancel install" : "Install"}};
+    return {{ui::key::kB, tr("Back")},
+            {ui::key::kY, tr("View")},
+            {ui::key::kX, tr("Options")},
+            {ui::key::kA, queuedSlot() >= 0 ? tr("Cancel install") : tr("Install")}};
 }
 
 void LocalDetailsScene::openOptions()
@@ -91,14 +92,14 @@ void LocalDetailsScene::openOptions()
     if (auto update = updateAction(kind, current.themezerId))
         actions.push_back(std::move(*update));
     if (current.kind == Kind::Theme && local::inPack(current))
-        actions.push_back({Icon::Pack, "Open pack", "", true, false, [current] { openPackOf(current); }});
+        actions.push_back({Icon::Pack, tr("Open pack"), "", true, false, [current] { openPackOf(current); }});
     if (badgeOf(current) == Badge::Installed)
-        actions.push_back({Icon::Trash, "Uninstall", "", true, true, [slot] { uninstallPart(slot); }});
+        actions.push_back({Icon::Trash, tr("Uninstall"), "", true, true, [slot] { uninstallPart(slot); }});
     if (!current.themezerId.empty())
-        actions.push_back({Icon::Globe, "Show on Themezer", "", true, false,
+        actions.push_back({Icon::Globe, tr("Show on Themezer"), "", true, false,
                            [id = current.themezerId, kind] { showOnThemezer(id, kind); }});
     // the page goes by itself when the file has
-    actions.push_back({Icon::Trash, "Delete", "", true, true, [current] { deleteLocal(current); }});
+    actions.push_back({Icon::Trash, tr("Delete"), "", true, true, [current] { deleteLocal(current); }});
     App::get().scenes().emplace<ui::ActionSheet>(current.name, std::move(actions), accentOf(current).solid);
 }
 
@@ -211,14 +212,14 @@ void LocalDetailsScene::draw()
         {
             const local::Pack* pack = local::Library::get().findPack(entry.path.substr(0, entry.path.rfind('/')));
             packRow_ = y;
-            y = drawFact(Icon::Pack, "From the pack " + (pack ? pack->name : entry.folder), kColumnX, y, kColumnW,
+            y = drawFact(Icon::Pack, trf("From the pack {}", pack ? pack->name : entry.folder), kColumnX, y, kColumnW,
                          accent, true);
         }
         if (!entry.layout.empty())
-            y = drawFact(Icon::LayoutGrid, "Layout: " + entry.layout, kColumnX, y, kColumnW, accent);
+            y = drawFact(Icon::LayoutGrid, trf("Layout: {}", entry.layout), kColumnX, y, kColumnW, accent);
         y = drawFact(Icon::SdCard, megabytes(entry.size), kColumnX, y, kColumnW, accent);
         if (!entry.themezerId.empty() && (!entry.v3Name || entry.themezerId.starts_with("R")))
-            y = drawFact(Icon::Hash, "ID " + entry.themezerId, kColumnX, y, kColumnW, accent);
+            y = drawFact(Icon::Hash, trf("ID {}", entry.themezerId), kColumnX, y, kColumnW, accent);
     }
     {
         const Layer layer(0, 0, shown);

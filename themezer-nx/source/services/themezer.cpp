@@ -1,5 +1,6 @@
 #include "services/themezer.hpp"
 
+#include "core/strings.hpp"
 #include "sys/log.hpp"
 #include "sys/files.hpp"
 #include "services/updates.hpp"
@@ -23,17 +24,10 @@ namespace
 constexpr const char* kApi = "https://api.themezer.net/graphql";
 constexpr long kJsonTimeout = 20;
 
-constexpr const char* kTargetApiNames[kTargetCount] = {"ResidentMenu", "Entrance",     "Flaunch", "Set",
-                                                       "Psl",          "MyPage",       "Notification"};
-constexpr const char* kTargetLabels[kTargetCount] = {"Home Menu",        "Lockscreen", "All Apps", "Settings",
-                                                     "Player Selection", "User Page",  "News"};
-constexpr const char* kSortApiNames[] = {"Trending", "Created", "Updated", "Downloads", "Saves"};
-// by sort: highest first, then lowest first
-constexpr const char* kSortLabels[][2] = {
-    {"Trending now", "Least trending"},     {"Newest first", "Oldest first"},
-    {"Recently updated", "Least recently updated"}, {"Most downloaded", "Least downloaded"},
-    {"Most saved", "Least saved"},
-};
+// the API's names, which stay English (i18n: English marks a line and the next for tools/i18n.py)
+constexpr const char* kTargetApiNames[kTargetCount] = { // i18n: English
+    "ResidentMenu", "Entrance", "Flaunch", "Set", "Psl", "MyPage", "Notification"};
+constexpr const char* kSortApiNames[] = {"Trending", "Created", "Updated", "Downloads", "Saves"}; // i18n: English
 
 #define THEME_FIELDS                                                                                                  \
     "hexId creator{username} name description createdAt updatedAt downloadCount saveCount target "                   \
@@ -123,7 +117,7 @@ Item parseTheme(const cJSON* node)
     common(item, node);
     item.target = targetFromApi(string(node, "target").c_str());
     if (const cJSON* layout = get(node, "layout"); cJSON_IsObject(layout))
-        item.layout = string(layout, "name") + " by " + string(get(layout, "creator"), "username");
+        item.layout = string(layout, "name") + " by " + string(get(layout, "creator"), "username"); // i18n: English
     item.preview = preview(node, "screenshotPreview", "screenshotThumbHash");
     if (const cJSON* pack = get(node, "pack"); cJSON_IsObject(pack))
     {
@@ -197,7 +191,7 @@ std::string apiError(const cJSON* root)
     if (const cJSON* errors = get(root, "errors"); cJSON_IsArray(errors))
     {
         const std::string message = string(cJSON_GetArrayItem(errors, 0), "message");
-        return message.empty() ? "The server couldn't answer the request." : message;
+        return message.empty() ? tr("The server couldn't answer the request.") : message;
     }
     return {};
 }
@@ -218,7 +212,7 @@ std::string apiErrorDetail(const cJSON* root)
 // An answer the app can't read: its own bug or Themezer's, so worth a report.
 Error wrongAnswer()
 {
-    return Error{"Themezer's answer wasn't what the app expected. Try again later.", {}, ErrorKind::InvalidData};
+    return Error{tr("Themezer's answer wasn't what the app expected. Try again later."), {}, ErrorKind::InvalidData};
 }
 
 } // namespace
@@ -233,16 +227,16 @@ Error connectionError(const net::Response& response)
                                       : ErrorKind::Server;
     if (response.curlCode != 0)
     {
-        error.message = response.outOfMemory ? "There isn't enough memory to finish this download."
-                            : response.tls()
-                            ? "Couldn't connect securely. Check the console's date and time in System Settings: a wrong "
-                              "clock makes secure connections fail."
-                            : "Couldn't reach Themezer. Check the console's internet connection and try again.";
+        error.message = response.outOfMemory ? tr("There isn't enough memory to finish this download.")
+                        : response.tls()
+                            ? tr("Couldn't connect securely. Check the console's date and time in System Settings: a "
+                                 "wrong clock makes secure connections fail.")
+                            : tr("Couldn't reach Themezer. Check the console's internet connection and try again.");
         error.detail = response.error;
     }
     else
     {
-        error.message = "Themezer's server had a problem (HTTP " + std::to_string(response.status) + "). Try again later.";
+        error.message = trf("Themezer's server had a problem (HTTP {}). Try again later.", std::to_string(response.status));
     }
     return error;
 }
@@ -295,7 +289,25 @@ bool makeFolders(const std::string& path)
 
 const char* targetLabel(int target)
 {
-    return target >= 0 && target < kTargetCount ? kTargetLabels[target] : "Unknown";
+    switch (target)
+    {
+    case 0:
+        return tr("Home Menu");
+    case 1:
+        return tr("Lockscreen");
+    case 2:
+        return tr("All Apps");
+    case 3:
+        return tr("Settings");
+    case 4:
+        return tr("Player Selection");
+    case 5:
+        return tr("User Page");
+    case 6:
+        return tr("News");
+    default:
+        return tr("Unknown");
+    }
 }
 
 int targetFromApi(const char* name)
@@ -310,14 +322,29 @@ int targetFromApi(const char* name)
 
 const char* sortLabel(Sort sort, bool ascending)
 {
-    return kSortLabels[static_cast<size_t>(sort)][ascending ? 1 : 0];
+    // highest first, then lowest first
+    switch (sort)
+    {
+    case Sort::Trending:
+        return ascending ? tr("Least trending") : tr("Trending now");
+    case Sort::Created:
+        return ascending ? tr("Oldest first") : tr("Newest first");
+    case Sort::Updated:
+        return ascending ? tr("Least recently updated") : tr("Recently updated");
+    case Sort::Downloads:
+        return ascending ? tr("Least downloaded") : tr("Most downloaded");
+    case Sort::Saves:
+    case Sort::Count:
+        break;
+    }
+    return ascending ? tr("Least saved") : tr("Most saved");
 }
 
 std::expected<Page, Error> fetchPage(const Query& query, const CancelToken& token)
 {
     std::string variables = "{\"paginationArgs\":{\"page\":" + std::to_string(query.page) +
                             ",\"limit\":" + std::to_string(query.limit) + "},\"sort\":\"" +
-                            kSortApiNames[static_cast<size_t>(query.sort)] + "\",\"order\":\"" +
+                            kSortApiNames[static_cast<size_t>(query.sort)] + "\",\"order\":\"" + // i18n: English
                             (query.ascending ? "Asc" : "Desc") + "\",\"query\":" +
                             (query.search.empty() ? std::string("null") : escapeJson(query.search));
     const char* text = kPacksQuery;
@@ -371,21 +398,21 @@ std::expected<Item, Error> lookupId(const std::string& id, const CancelToken& to
     auto root = request(kLookupQuery, "{\"id\":" + escapeJson(requested) + "}", token);
     // the API answers an ID it can't read with an error of its own
     if (!root && root.error().kind == themezer::ErrorKind::Api)
-        return std::unexpected(Error{"Nothing has the ID " + id + ". Check it on themezer.net.",
+        return std::unexpected(Error{trf("Nothing has the ID {}. Check it on themezer.net.", id),
                                      root.error().message + " " + root.error().detail, ErrorKind::NotFound});
     if (!root)
         return std::unexpected(root.error());
     const cJSON* found = get(get(get(root->get(), "data"), "switch"), "lookupById");
     if (!cJSON_IsObject(found))
         return std::unexpected(
-            Error{"Nothing has the ID " + id + ". Check it on themezer.net.", {}, ErrorKind::NotFound});
+            Error{trf("Nothing has the ID {}. Check it on themezer.net.", id), {}, ErrorKind::NotFound});
     if (auto item = parseNode(found))
         return *item;
     const std::string type = string(found, "__typename");
     if (type == "SwitchRemoteInstallTheme" || type == "SwitchRemoteInstallSplash")
         return parseRemote(found, type == "SwitchRemoteInstallSplash");
     return std::unexpected(
-        Error{"This ID is for something the Switch app can't install.", type, ErrorKind::Unsupported});
+        Error{tr("This ID is for something the Switch app can't install."), type, ErrorKind::Unsupported});
 }
 
 std::expected<std::vector<Newer>, Error> checkUpdates(const std::vector<outdated::Query>& queries,

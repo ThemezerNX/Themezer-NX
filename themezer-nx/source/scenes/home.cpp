@@ -1,5 +1,6 @@
 #include "scenes/home.hpp"
 
+#include "core/strings.hpp"
 #include "app/app.hpp"
 #include "gfx/renderer.hpp"
 #include "gfx/text.hpp"
@@ -125,8 +126,8 @@ void HomeScene::tick(float dt)
 void HomeScene::update(ui::Input& input, float dt)
 {
     hints_ = page().hints();
-    hints_.push_back({ui::key::kZR, "ID"});
-    hints_.push_back({ui::key::kPlus, "Menu"});
+    hints_.push_back({ui::key::kZR, tr("ID")});
+    hints_.push_back({ui::key::kPlus, tr("Menu")});
     updateHints(hintBar_, input, hints_);
 
     // the mode button first: a tap on it isn't the tab bar's

@@ -1,5 +1,6 @@
 #include "services/migrate.hpp"
 
+#include "core/strings.hpp"
 #include "domain/installed.hpp"
 #include "domain/installs.hpp"
 #include "domain/library.hpp"
@@ -128,9 +129,8 @@ void v3Names(std::function<void(bool done)> then)
         }
         jobs::post([moves = std::move(moves), then, done] {
             if (!moves.empty())
-                ui::toast(moves.size() == 1 ? std::string("1 download from Themezer-NX 3 has Themezer's name now")
-                                            : std::to_string(moves.size()) +
-                                                  " downloads from Themezer-NX 3 have Themezer's names now",
+                ui::toast(trn("{} download from Themezer-NX 3 has Themezer's name now",
+                              "{} downloads from Themezer-NX 3 have Themezer's names now", moves.size()),
                           ui::ToastKind::Success);
             renamed(moves, then, done);
         });

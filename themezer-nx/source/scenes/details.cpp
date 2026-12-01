@@ -1,5 +1,6 @@
 #include "scenes/details.hpp"
 
+#include "core/strings.hpp"
 #include "app/app.hpp"
 #include "domain/installs.hpp"
 #include "gfx/renderer.hpp"
@@ -40,14 +41,14 @@ float drawFacts(const themezer::Item& item, float x, float y, float width, Accen
     };
     if (!item.remote)
     {
-        fact(Icon::Download, thousands(item.downloads) + (item.downloads == 1 ? " download" : " downloads"));
-        fact(Icon::Bookmark, thousands(item.saves) + (item.saves == 1 ? " save" : " saves"));
-        fact(Icon::Calendar, "Updated " + themezer::dateOf(item.updatedAt));
+        fact(Icon::Download, format(trPlural("{} download", "{} downloads", item.downloads), {thousands(item.downloads)}));
+        fact(Icon::Bookmark, format(trPlural("{} save", "{} saves", item.saves), {thousands(item.saves)}));
+        fact(Icon::Calendar, trf("Updated {}", themezer::dateOf(item.updatedAt)));
     }
     else
     {
-        fact(Icon::Globe, "A remote install, not on Themezer");
-        fact(Icon::Calendar, "Added " + themezer::dateOf(item.createdAt));
+        fact(Icon::Globe, tr("A remote install, not on Themezer"));
+        fact(Icon::Calendar, trf("Added {}", themezer::dateOf(item.createdAt)));
     }
     if (packRow)
         *packRow = -1;
@@ -55,9 +56,9 @@ float drawFacts(const themezer::Item& item, float x, float y, float width, Accen
     {
         if (packRow)
             *packRow = y;
-        fact(Icon::Pack, "From the pack " + item.packName, true);
+        fact(Icon::Pack, trf("From the pack {}", item.packName), true);
     }
-    fact(Icon::Hash, "ID " + item.id);
+    fact(Icon::Hash, trf("ID {}", item.id));
     return y;
 }
 
@@ -86,14 +87,14 @@ std::shared_ptr<Picture> DetailsScene::picture() const
 
 std::vector<ui::Hint> DetailsScene::hints() const
 {
-    std::vector<ui::Hint> hints{{ui::key::kB, "Back"}};
+    std::vector<ui::Hint> hints{{ui::key::kB, tr("Back")}};
     if (!item_.preview.hd.empty())
-        hints.push_back({ui::key::kY, "View"});
+        hints.push_back({ui::key::kY, tr("View")});
     if (!options().empty())
-        hints.push_back({ui::key::kX, "Options"});
+        hints.push_back({ui::key::kX, tr("Options")});
     // A opens the install sheet; queued, A takes it out again
     hints.push_back(
-        {ui::key::kA, installs::isQueued(item_) ? "Cancel install" : "Install"});
+        {ui::key::kA, installs::isQueued(item_) ? tr("Cancel install") : tr("Install")});
     return hints;
 }
 
@@ -102,9 +103,9 @@ void DetailsScene::openInstall()
     const themezer::Item item = item_;
     std::vector<ui::Action> actions;
     // the ways to get it, as a pack's sheet has: saved in /Themes/ThemezerNX or only until the next start, or only saved
-    actions.push_back({Icon::Install, "Install & Save", "", true, false, [item] { install(item, true); }});
-    actions.push_back({Icon::Install, "Install only", "", true, false, [item] { install(item, false); }});
-    actions.push_back({Icon::Download, "Download only", "", true, false, [item] { download(item); }});
+    actions.push_back({Icon::Install, tr("Install & Save"), "", true, false, [item] { install(item, true); }});
+    actions.push_back({Icon::Install, tr("Install only"), "", true, false, [item] { install(item, false); }});
+    actions.push_back({Icon::Download, tr("Download only"), "", true, false, [item] { download(item); }});
     App::get().scenes().emplace<ui::ActionSheet>(item_.name, std::move(actions), accentOf(item_.kind).solid, 0);
 }
 
@@ -112,9 +113,9 @@ std::vector<ui::Action> DetailsScene::options() const
 {
     std::vector<ui::Action> actions;
     if (item_.kind == Kind::Themes && !item_.packId.empty())
-        actions.push_back({Icon::Pack, "Open pack", "", true, false, [id = item_.packId] { showOnThemezer(id); }});
+        actions.push_back({Icon::Pack, tr("Open pack"), "", true, false, [id = item_.packId] { showOnThemezer(id); }});
     if (badgeOf(item_) == Badge::Installed)
-        actions.push_back({Icon::Trash, "Uninstall", "", true, true,
+        actions.push_back({Icon::Trash, tr("Uninstall"), "", true, true,
                            [slot = installs::slotOf(item_)] { uninstallPart(slot); }});
     return actions;
 }

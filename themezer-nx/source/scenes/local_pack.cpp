@@ -1,5 +1,6 @@
 #include "scenes/local_pack.hpp"
 
+#include "core/strings.hpp"
 #include "app/app.hpp"
 #include "domain/installs.hpp"
 #include "gfx/renderer.hpp"
@@ -90,12 +91,12 @@ const library::Entry* LocalPackScene::themeAt(int index) const
 
 std::vector<ui::Hint> LocalPackScene::hints() const
 {
-    std::vector<ui::Hint> hints{{ui::key::kB, "Back"}};
+    std::vector<ui::Hint> hints{{ui::key::kB, tr("Back")}};
     if (cover())
-        hints.push_back({ui::key::kY, "View"});
-    hints.push_back({ui::key::kX, "Options"});
+        hints.push_back({ui::key::kY, tr("View")});
+    hints.push_back({ui::key::kX, tr("Options")});
     if (!themes_.empty())
-        hints.push_back({ui::key::kA, "Open"});
+        hints.push_back({ui::key::kA, tr("Open")});
     return hints;
 }
 
@@ -113,14 +114,14 @@ void LocalPackScene::openOptions()
             queued.push_back(slot);
     }
     if (!queued.empty())
-        actions.push_back({Icon::Error, "Cancel install", "", true, false, [queued] { unqueueAndSay(queued); }});
+        actions.push_back({Icon::Error, tr("Cancel install"), "", true, false, [queued] { unqueueAndSay(queued); }});
     else
-        actions.push_back({Icon::Install, "Install All", "", true, false, [dir] { installLocalPack(dir); }});
+        actions.push_back({Icon::Install, tr("Install All"), "", true, false, [dir] { installLocalPack(dir); }});
     if (!last_.themezerId.empty())
-        actions.push_back({Icon::Globe, "Show on Themezer", "", true, false,
+        actions.push_back({Icon::Globe, tr("Show on Themezer"), "", true, false,
                            [id = last_.themezerId] { showOnThemezer(id, Kind::Packs); }});
     // the page goes by itself when the folder has
-    actions.push_back({Icon::Trash, "Delete pack", "", true, true, [dir] { deleteLocalPack(dir); }});
+    actions.push_back({Icon::Trash, tr("Delete pack"), "", true, true, [dir] { deleteLocalPack(dir); }});
     App::get().scenes().emplace<ui::ActionSheet>(last_.name, std::move(actions), accentOf(Kind::Packs).solid, 0);
 }
 
@@ -207,13 +208,13 @@ void LocalPackScene::draw()
                  metric::kIconLarge, color::kTextFaint);
         }
         const size_t count = last_.themes.size();
-        card::overlay(std::to_string(count) + (count == 1 ? " theme" : " themes"), badgeOf(last_), kSide, kTop,
+        card::overlay(trn("{} theme", "{} themes", count), badgeOf(last_), kSide, kTop,
                       kColumnW, pictureH, accent, 12, hasUpdate(last_));
         // as Themezer's pack page has them, where its description would be: the space under the picture
         float y = drawHeading(last_.name, last_.author, kSide, kTop + pictureH + 24, kColumnW, accent, 2);
         y = drawFact(Icon::SdCard, megabytes(last_.size), kSide, y, kColumnW, accent);
         if (!last_.themezerId.empty() && !last_.v3Name)
-            y = drawFact(Icon::Hash, "ID " + last_.themezerId, kSide, y, kColumnW, accent);
+            y = drawFact(Icon::Hash, trf("ID {}", last_.themezerId), kSide, y, kColumnW, accent);
     }
     {
         const Layer layer((1 - shown) * 40, 0, shown);

@@ -1,5 +1,6 @@
 #include "scenes/frame.hpp"
 
+#include "core/strings.hpp"
 #include "app/app.hpp"
 #include "domain/installed.hpp"
 #include "domain/installs.hpp"
@@ -83,13 +84,15 @@ std::vector<ui::Crumb> currentTrail()
 ui::Crumb modeCrumb(bool online)
 {
     // "Online", not "Themezer": the logo next to it says that; and in white, the colours being the sections'
-    return {ui::Crumb::Kind::Mode, online ? "Online" : "SD card", online ? 1 : 0, online ? Icon::Globe : Icon::SdCard,
+    return {ui::Crumb::Kind::Mode, online ? tr("Online") : tr("SD card"), online ? 1 : 0, online ? Icon::Globe : Icon::SdCard,
             Accent{color::kText, color::kText}};
 }
 
 ui::Crumb sectionCrumb(themezer::Kind section)
 {
-    const char* name = section == themezer::Kind::Packs ? "Packs" : section == themezer::Kind::Themes ? "Themes" : "Splashes";
+    const char* name = section == themezer::Kind::Packs    ? tr("Packs")
+                       : section == themezer::Kind::Themes ? tr("Themes")
+                                                           : tr("Splashes");
     return {ui::Crumb::Kind::Section, name, static_cast<int>(section), iconOf(section), accentOf(section)};
 }
 
@@ -409,11 +412,11 @@ const char* badgeLabel(Badge badge)
     switch (badge)
     {
     case Badge::Queued:
-        return "Queued";
+        return tr("Queued");
     case Badge::Installed:
-        return "Installed";
+        return tr("Installed");
     case Badge::Downloaded:
-        return "Downloaded";
+        return tr("Downloaded");
     case Badge::None:
         break;
     }
@@ -489,14 +492,15 @@ void updateMarker(float x, float top, float room, Accent accent)
 {
     const float height = 32;
     const float iconSize = metric::kIcon * 0.75f;
-    const float whole = iconSize + 8 + textWidth("Update", metric::kTextSmall) + 24;
+    const char* label = tr("Update");
+    const float whole = iconSize + 8 + textWidth(label, metric::kTextSmall) + 24;
     const bool word = whole <= room;
     const float width = word ? whole : height;
     roundedRect(x, top, width, height, height / 2, rgba(12, 10, 9, 190));
     icon(Icon::Download, x + (word ? 12 : (height - iconSize) / 2), top + (height - iconSize) / 2, iconSize,
          accent.light);
     if (word)
-        drawText("Update", x + 12 + iconSize + 8, textTop(top + height / 2, metric::kTextSmall), metric::kTextSmall,
+        drawText(label, x + 12 + iconSize + 8, textTop(top + height / 2, metric::kTextSmall), metric::kTextSmall,
                  color::kText);
 }
 } // namespace
@@ -558,9 +562,7 @@ void draw(const themezer::Item& item, float x, float y, float w, float h, bool s
     content.badge = badgeOf(item);
     if (item.kind == themezer::Kind::Packs)
     {
-        char text[32];
-        std::snprintf(text, sizeof(text), item.themes.size() == 1 ? "%zu theme" : "%zu themes", item.themes.size());
-        content.chip = text;
+        content.chip = trn("{} theme", "{} themes", item.themes.size());
     }
     else if (showTarget && item.kind == themezer::Kind::Themes)
     {
@@ -599,7 +601,7 @@ float drawHeading(const std::string& name, const std::string& creator, float x, 
     y += 4;
     if (!creator.empty())
     {
-        drawText("by " + creator, x, y, metric::kTextNormal, accent.light, Align::Left, width);
+        drawText(trf("by {}", creator), x, y, metric::kTextNormal, accent.light, Align::Left, width);
         y += lineHeight(metric::kTextNormal);
     }
     y += 16;
@@ -669,9 +671,9 @@ void drawHints(ui::HintBar& bar, const std::vector<ui::Hint>& hints, Color accen
     bar.draw(hints, 1.0f, accent);
     std::vector<LeftPill> pills;
     if (const int queued = installs::queuedCount(); queued > 0)
-        pills.push_back({Icon::Queue, std::to_string(queued) + " queued", openQueue, {}});
+        pills.push_back({Icon::Queue, trn("{} queued", "{} queued", queued), openQueue, {}});
     if (const int newer = updates::availableCount() + static_cast<int>(itemupdates::count()); newer > 0)
-        pills.push_back({Icon::Refresh, newer == 1 ? std::string("Update") : std::to_string(newer) + " updates",
+        pills.push_back({Icon::Refresh, newer == 1 ? std::string(tr("Update")) : trn("{} update", "{} updates", newer),
                          openUpdates, {}});
     // keys as the hints are, from the bar's other end, as many as there's room for
     const float iconSize = metric::kIcon * 0.75f;
@@ -717,7 +719,6 @@ float filterChip(Icon which, const std::string& text, bool highlighted, Accent a
 namespace
 {
 constexpr std::optional<bool> kPacked[] = {std::nullopt, false, true};
-constexpr const char* kPackedLabels[] = {"All themes", "Standalone only", "From packs only"};
 constexpr Icon kPackedIcons[] = {Icon::Layers, Icon::Theme, Icon::Pack};
 
 size_t packedIndex(std::optional<bool> inPack)
@@ -728,7 +729,7 @@ size_t packedIndex(std::optional<bool> inPack)
 
 const char* packedLabel(std::optional<bool> inPack)
 {
-    return kPackedLabels[packedIndex(inPack)];
+    return !inPack ? tr("All themes") : *inPack ? tr("From packs only") : tr("Standalone only");
 }
 
 void choosePacked(std::optional<bool> current, Color accent, std::function<void(std::optional<bool>)> choose)
@@ -736,14 +737,14 @@ void choosePacked(std::optional<bool> current, Color accent, std::function<void(
     std::vector<ui::Action> actions;
     for (size_t i = 0; i < std::size(kPacked); ++i)
     {
-        ui::Action action{kPackedIcons[i], kPackedLabels[i], "", true, false, [choose, current, i] {
+        ui::Action action{kPackedIcons[i], packedLabel(kPacked[i]), "", true, false, [choose, current, i] {
                               if (current != kPacked[i])
                                   choose(kPacked[i]);
                           }};
         action.checked = current == kPacked[i];
         actions.push_back(std::move(action));
     }
-    App::get().scenes().emplace<ui::ActionSheet>("Show", std::move(actions), accent,
+    App::get().scenes().emplace<ui::ActionSheet>(tr("Show"), std::move(actions), accent,
                                                  static_cast<int>(packedIndex(current)));
 }
 
@@ -791,8 +792,8 @@ std::string thousands(int number)
 std::string megabytes(uint64_t bytes)
 {
     char text[32];
-    std::snprintf(text, sizeof(text), "%.1f MB", static_cast<double>(bytes) / (1024.0 * 1024.0));
-    return text;
+    std::snprintf(text, sizeof(text), "%.1f", static_cast<double>(bytes) / (1024.0 * 1024.0));
+    return trf("{} MB", text);
 }
 
 void drawEmptyState(Icon which, Color iconColor, std::string_view title, std::string_view message, float top,

@@ -30,13 +30,14 @@ public:
     Filters filters() const override;
     void setFilters(const Filters& filters) override;
 
-private:
     enum class Sort : uint8_t
     {
         Newest,
         Name,
         Author,
     };
+
+private:
 
     void rebuild();
     // What a row shows: a theme or a splash, or a pack's cover; and on the packs' page, the pack.
