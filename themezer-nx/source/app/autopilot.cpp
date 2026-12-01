@@ -24,6 +24,9 @@
 namespace tz::autopilot
 {
 
+// its downloads, like all the app's, are asked for as themezer-nx/<APP_VERSION>: Themezer doesn't count a -dev one
+static_assert(std::string_view(APP_VERSION).contains("-dev"), "the autopilot is for development builds only");
+
 namespace
 {
 

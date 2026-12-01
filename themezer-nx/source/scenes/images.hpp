@@ -5,6 +5,7 @@
 
 #include "gfx/texture.hpp"
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -41,6 +42,7 @@ private:
         float used = 0;
         float seen = 0; // when it came on screen, this time
         float failedAt = 0;
+        uint64_t drawnFrame = 0; // the frame it was last drawn in (frame_)
     };
     std::unordered_map<std::string, Entry> pictures_;
     std::unordered_map<std::string, Entry> placeholders_;
@@ -49,6 +51,7 @@ private:
     bool tight_ = false; // a texture failed: the next tick lets go of all it can
     float roomUntil_ = 0;
     size_t failures_ = 0;
+    uint64_t frame_ = 0; // ticks: frames
     float lastSweep_ = 0;
 };
 

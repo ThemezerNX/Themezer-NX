@@ -30,7 +30,7 @@ constexpr size_t kKeepPlaceholders = 320;
 // with 190 of them and 200 text lines live, the heap 60 MB free. What wasn't drawn in the last few frames goes first.
 constexpr size_t kMaxPictures = 120, kMaxPicturesApplet = 32;
 constexpr size_t kMaxPlaceholdersApplet = 96;
-constexpr float kRecent = 0.1f; // seconds: drawn since, it's on the screen
+constexpr uint64_t kRecentFrames = 2; // drawn in the last frames, it's on the screen, however slow they were
 
 bool applet()
 {
@@ -80,8 +80,12 @@ std::shared_ptr<gfx::Picture> Images::get(const std::string& url)
         }
         SDL_Surface* surface = gfx::decodeImage(response.body.data(), response.body.size());
         if (!surface)
+        {
             log::warn("Picture %.80s: %zu bytes of %s didn't decode: %s", safeUrl.c_str(), response.body.size(),
                       response.contentType.c_str(), SDL_GetError());
+            // it came but didn't decode: a big one may not have had the memory (a network error makes no room)
+            jobs::post([] { scenes::images().makeRoom(); });
+        }
         return surface;
     });
 }
@@ -93,6 +97,7 @@ std::shared_ptr<gfx::Picture> Images::load(const std::string& key, std::function
     if (now - entry.used > 0.25f)
         entry.seen = now;
     entry.used = now;
+    entry.drawnFrame = frame_;
     // a picture that didn't come is tried again, a while later
     if (entry.failed && now - entry.failedAt > 4)
         entry.failed = false;
@@ -126,7 +131,6 @@ std::shared_ptr<gfx::Picture> Images::load(const std::string& key, std::function
             {
                 log::warn("Picture %.80s: not downloaded or decoded", safeKey.c_str());
                 ++images.failures_;
-                images.makeRoom(); // a big one may not have had the memory to decode
             }
             // room first: off-screen textures go before a new one is made (this entry, still requested, stays)
             images.keepCaps(gfx::time(), false);
@@ -138,6 +142,7 @@ std::shared_ptr<gfx::Picture> Images::load(const std::string& key, std::function
                 log::warn("Picture %.80s: no texture", safeKey.c_str());
                 ++images.failures_;
                 images.tight_ = true;
+                images.makeRoom();
             }
             it->second.failed = !it->second.picture;
             it->second.failedAt = gfx::time();
@@ -158,6 +163,7 @@ std::shared_ptr<gfx::Picture> Images::placeholder(const std::string& thumbHash)
         return nullptr;
     Entry& entry = placeholders_[thumbHash];
     entry.used = gfx::time();
+    entry.drawnFrame = frame_;
     // one that didn't come (no texture: the GPU was full) is tried again a while later, as pictures are
     if (entry.failed && entry.used - entry.failedAt > 10)
         entry.failed = false;
@@ -182,10 +188,9 @@ void Images::keepCaps(float now, bool tight)
     const auto bytes = [](const Entry& entry) {
         return entry.picture ? static_cast<size_t>(entry.picture->width()) * entry.picture->height() * 4 : 0;
     };
-    // Lets go of the least recently drawn of those not drawn since idle seconds and not being made, until the map
+    // Lets go of the least recently drawn of those not drawn in the last frames and not being made, until the map
     // has no more than keepBytes in pictures and keepCount pictures.
-    const auto sweep = [&](std::unordered_map<std::string, Entry>& map, size_t keepBytes, size_t keepCount,
-                           float idle) {
+    const auto sweep = [&](std::unordered_map<std::string, Entry>& map, size_t keepBytes, size_t keepCount) {
         size_t total = 0, count = 0;
         for (const auto& [key, entry] : map)
         {
@@ -197,7 +202,7 @@ void Images::keepCaps(float now, bool tight)
         std::vector<std::pair<float, std::string>> byAge;
         for (const auto& [key, entry] : map)
         {
-            if (now - entry.used > idle && !entry.requested)
+            if (frame_ - entry.drawnFrame > kRecentFrames && !entry.requested)
                 byAge.emplace_back(entry.used, key);
         }
         std::sort(byAge.begin(), byAge.end());
@@ -211,12 +216,13 @@ void Images::keepCaps(float now, bool tight)
     };
     const bool album = applet();
     // every frame: the hard caps, and all but what's on the screen when room is wanted
-    sweep(pictures_, room ? 0 : SIZE_MAX, room ? 0 : album ? kMaxPicturesApplet : kMaxPictures, kRecent);
-    sweep(placeholders_, SIZE_MAX, room ? 0 : album ? kMaxPlaceholdersApplet : kKeepPlaceholders, kRecent);
+    sweep(pictures_, room ? 0 : SIZE_MAX, room ? 0 : album ? kMaxPicturesApplet : kMaxPictures);
+    sweep(placeholders_, SIZE_MAX, room ? 0 : album ? kMaxPlaceholdersApplet : kKeepPlaceholders);
 }
 
 void Images::tick()
 {
+    ++frame_; // before this frame draws: what it draws is marked with it
     const float now = gfx::time();
     // a texture didn't fit on the GPU: let go of every picture off the screen, so the retry has room
     keepCaps(now, std::exchange(tight_, false));
