@@ -24,7 +24,7 @@ namespace
 // pictures kept, the least recently used going first: about 120 thumbnails, or 40 in album mode, whose memory
 // runs out with more: an HD picture then fails to decode or to become a texture
 constexpr size_t kKeepBytes = 48 * 1024 * 1024;
-constexpr size_t kKeepBytesApplet = 16 * 1024 * 1024;
+constexpr size_t kKeepBytesApplet = 12 * 1024 * 1024; // with gfx's spare textures, as much as 16 MB was
 constexpr size_t kKeepPlaceholders = 320;
 constexpr float kStillWanted = 2.5f; // seconds: a picture not looked at since is skipped when its turn comes
 // a card that's only flashing past, the grid scrolling fast, isn't worth downloading for

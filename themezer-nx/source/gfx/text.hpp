@@ -22,6 +22,8 @@ bool initText();
 void exitText();
 // Once a frame: lines not drawn for a while are let go.
 void beginTextFrame();
+// Rendered lines kept, each a texture.
+size_t textLineCount();
 
 float textWidth(std::string_view text, float size);
 float lineHeight(float size);

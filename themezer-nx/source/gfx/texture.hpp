@@ -43,6 +43,9 @@ private:
     int height_;
 };
 
+// Destroys the textures kept for reuse; before the renderer goes.
+void releaseSpareTextures();
+
 // Decodes a PNG, JPEG or WebP. Safe on any thread. nullptr when it isn't an image.
 SDL_Surface* decodeImage(const void* data, size_t size);
 // The ThumbHash placeholder (base64), a blurry picture of the image it stands for. Safe on any thread.

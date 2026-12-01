@@ -4,13 +4,19 @@
 #include "libs/thumbhash.h"
 #include "sys/log.hpp"
 
+#include "gfx/text.hpp"
+
 #include <SDL2/SDL_image.h>
 #include <mbedtls/base64.h>
+#ifndef TZ_DESKTOP
+#include <malloc.h>
+#endif
 
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 #include <vector>
 
 namespace tz::gfx
@@ -33,13 +39,63 @@ unsigned glError()
     return first;
 }
 #endif
+
+// Textures of pictures let go of, kept to be filled again by the next picture of their size: a card's preview is
+// always 426x240, and making a new texture each time ran out of GPU room after a while of scrolling (GL error 0x505)
+// while the ones just freed weren't given back to it.
+constexpr size_t kSpares = 8;
+std::vector<SDL_Texture*> spares;
+size_t liveTextures = 0;
+size_t liveBytes = 0;
+
+SDL_Texture* reuse(SDL_Surface* surface)
+{
+    for (auto it = spares.begin(); it != spares.end(); ++it)
+    {
+        Uint32 format = 0;
+        int w = 0, h = 0;
+        if (SDL_QueryTexture(*it, &format, nullptr, &w, &h) != 0 || w != surface->w || h != surface->h ||
+            format != surface->format->format)
+            continue;
+        SDL_Texture* texture = *it;
+        spares.erase(it);
+        if (SDL_UpdateTexture(texture, nullptr, surface->pixels, surface->pitch) == 0)
+            return texture;
+        SDL_DestroyTexture(texture);
+        return nullptr;
+    }
+    return nullptr;
+}
+
+void failed(const char* why, int width, int height, unsigned error)
+{
+#ifndef TZ_DESKTOP
+    const struct mallinfo heap = mallinfo();
+    log::warn("Texture %dx%d: %s 0x%x; %zu pictures (%zu KB) and %zu text lines live, %zu spare; heap %zu KB free of "
+              "%zu KB",
+              width, height, why, error, liveTextures, liveBytes / 1024, textLineCount(), spares.size(),
+              static_cast<size_t>(heap.fordblks) / 1024, static_cast<size_t>(heap.arena) / 1024);
+#else
+    log::warn("Texture %dx%d: %s 0x%x (%s)", width, height, why, error, SDL_GetError());
+#endif
+}
 } // namespace
 
-Picture::Picture(SDL_Texture* texture, int width, int height) : texture_(texture), width_(width), height_(height) {}
+Picture::Picture(SDL_Texture* texture, int width, int height) : texture_(texture), width_(width), height_(height)
+{
+    ++liveTextures;
+    liveBytes += static_cast<size_t>(width) * height * 4;
+}
 
 Picture::~Picture()
 {
-    if (texture_)
+    --liveTextures;
+    liveBytes -= static_cast<size_t>(width_) * height_ * 4;
+    if (!texture_)
+        return;
+    if (spares.size() < kSpares)
+        spares.push_back(texture_);
+    else
         SDL_DestroyTexture(texture_);
 }
 
@@ -53,25 +109,41 @@ std::shared_ptr<Picture> Picture::fromSurface(SDL_Surface* surface)
     if (const unsigned earlier = glError())
         log::warn("GL error 0x%x before making a %dx%d texture", earlier, width, height);
 #endif
-    SDL_Texture* texture = width > 0 && height > 0 ? SDL_CreateTextureFromSurface(sdl(), surface) : nullptr;
-    SDL_FreeSurface(surface);
+    unsigned error = 0;
+    // a new texture, or nullptr with error set: SDL doesn't check GL's errors, so a texture it returns may be blank
+    const auto make = [&]() -> SDL_Texture* {
+        SDL_Texture* made = SDL_CreateTextureFromSurface(sdl(), surface);
 #ifndef TZ_DESKTOP
-    if (const unsigned error = texture ? glError() : 0)
-    {
-        log::warn("Texture %dx%d: GL error 0x%x (%llu bytes available)", width, height, error,
-                  static_cast<unsigned long long>(log::memory().available));
-        SDL_DestroyTexture(texture);
-        return nullptr;
-    }
+        if ((error = made ? glError() : 0) != 0)
+        {
+            SDL_DestroyTexture(made);
+            return nullptr;
+        }
 #endif
+        return made;
+    };
+    SDL_Texture* texture = width > 0 && height > 0 ? reuse(surface) : nullptr;
+    if (!texture && width > 0 && height > 0 && !(texture = make()) && !spares.empty())
+    {
+        // none of its size to fill, and no room for a new one: the spares give their room back for one more try
+        for (SDL_Texture* spare : std::exchange(spares, {}))
+            SDL_DestroyTexture(spare);
+        texture = make();
+    }
+    SDL_FreeSurface(surface);
     if (!texture)
     {
-        log::warn("Texture %dx%d: %s (%llu bytes available)", width, height, SDL_GetError(),
-                  static_cast<unsigned long long>(log::memory().available));
+        failed(error ? "GL error" : "not made", width, height, error);
         return nullptr;
     }
     SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
     return std::shared_ptr<Picture>(new Picture(texture, width, height));
+}
+
+void releaseSpareTextures()
+{
+    for (SDL_Texture* spare : std::exchange(spares, {}))
+        SDL_DestroyTexture(spare);
 }
 
 std::shared_ptr<Picture> Picture::load(const char* path)

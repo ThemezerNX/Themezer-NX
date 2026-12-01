@@ -1,4 +1,5 @@
 #include "gfx/renderer.hpp"
+#include "gfx/texture.hpp"
 
 #include <SDL2/SDL_image.h>
 #include <SDL2/SDL_ttf.h>
@@ -55,6 +56,7 @@ bool init()
 
 void exit()
 {
+    releaseSpareTextures();
     if (renderer)
         SDL_DestroyRenderer(renderer);
     if (window)
@@ -158,3 +160,30 @@ float offsetY()
 }
 
 } // namespace tz::gfx
+
+#ifndef TZ_DESKTOP
+#include "sys/log.hpp"
+
+#include <switch.h>
+
+// SDL's spinlock (its pixel formats' list, among others) waits with svcSleepThread(0), which hands the core only to
+// threads of the same priority. In crash report 01796148946 an image worker held that lock, inside SDL_AllocFormat
+// while decoding a preview, and never ran again: the main thread spun in SDL_FreeFormat for 20 s, and so did every
+// thread sharing its core. Linked with --wrap=SDL_AtomicLock, a wait sleeps instead, so the holder runs whatever its
+// priority and core, and a long wait is logged.
+extern "C" void __wrap_SDL_AtomicLock(SDL_SpinLock* lock)
+{
+    if (SDL_AtomicTryLock(lock))
+        return;
+    const u64 start = armGetSystemTick();
+    for (int i = 0; !SDL_AtomicTryLock(lock); ++i)
+    {
+        if (i < 32)
+            __asm__ volatile("yield");
+        else
+            svcSleepThread(100000); // 0.1 ms
+    }
+    if (const u64 ms = armTicksToNs(armGetSystemTick() - start) / 1000000; ms >= 100)
+        tz::log::warn("SDL lock: waited %llu ms", static_cast<unsigned long long>(ms));
+}
+#endif

@@ -230,6 +230,11 @@ void exitText()
     plExit();
 }
 
+size_t textLineCount()
+{
+    return lines.size();
+}
+
 void beginTextFrame()
 {
     ++frame;

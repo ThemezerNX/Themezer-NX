@@ -97,6 +97,13 @@ void init()
             ++queue.threadCount;
         }
     }
+#ifndef TZ_DESKTOP
+    // where the threads run, for a freeze: a crash report doesn't say
+    s32 mainPriority = -1;
+    svcGetThreadPriority(&mainPriority, CUR_THREAD_HANDLE);
+    log::info("Threads: main at priority 0x%x on core %u; %d network and %d image workers at 0x2c", mainPriority,
+              svcGetCurrentProcessorNumber(), lanes[0].threadCount, lanes[1].threadCount);
+#endif
 }
 
 void exit()
