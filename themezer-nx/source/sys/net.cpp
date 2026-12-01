@@ -123,17 +123,7 @@ void loadCaCerts(const std::string& bundle)
 }
 #endif
 
-// Every socket curl opens and closes, by number, and whether stdout (nxlink's socket, when connected) is still a
-// socket after each close: the nxlink stream ended at the first requests in the freezing builds.
-std::atomic<bool> stdoutSocket{false};
-
-bool isSocket(int fd)
-{
-    int type = 0;
-    socklen_t length = sizeof(type);
-    return getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &length) == 0;
-}
-
+// Every socket curl opens and closes, by number: development builds only.
 curl_socket_t openSocket(void*, curlsocktype, curl_sockaddr* address)
 {
     const curl_socket_t fd = socket(address->family, address->socktype, address->protocol);
@@ -145,8 +135,6 @@ int closeSocket(void*, curl_socket_t fd)
 {
     const int result = close(fd);
     log::info("net: socket %d closed: %d", static_cast<int>(fd), result);
-    if (stdoutSocket && !isSocket(STDOUT_FILENO) && stdoutSocket.exchange(false))
-        log::warn("net: stdout is no longer a socket after closing socket %d", static_cast<int>(fd));
     return result;
 }
 
@@ -243,7 +231,6 @@ bool init()
     if (curl_global_init(CURL_GLOBAL_ALL) != CURLE_OK)
         return false;
     verificationOff.store(false);
-    stdoutSocket = isSocket(STDOUT_FILENO);
     std::string bundle;
     if (FILE* file = std::fopen(kCaBundlePath, "rb"))
     {
@@ -335,8 +322,11 @@ static Response request(const std::string& url, const CancelToken* token, Progre
     curl_easy_setopt(easy, CURLOPT_LOW_SPEED_TIME, kLowSpeedTime);
     curl_easy_setopt(easy, CURLOPT_TIMEOUT, timeoutSeconds);
     curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
-    curl_easy_setopt(easy, CURLOPT_OPENSOCKETFUNCTION, openSocket);
-    curl_easy_setopt(easy, CURLOPT_CLOSESOCKETFUNCTION, closeSocket);
+    if constexpr (std::string_view(APP_VERSION).contains("-dev"))
+    {
+        curl_easy_setopt(easy, CURLOPT_OPENSOCKETFUNCTION, openSocket);
+        curl_easy_setopt(easy, CURLOPT_CLOSESOCKETFUNCTION, closeSocket);
+    }
     curl_easy_setopt(easy, CURLOPT_ACCEPT_ENCODING, "");
     if (share)
         curl_easy_setopt(easy, CURLOPT_SHARE, share);

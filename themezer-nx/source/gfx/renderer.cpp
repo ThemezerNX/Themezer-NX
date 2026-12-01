@@ -167,9 +167,9 @@ float offsetY()
 #include <switch.h>
 
 // SDL's spinlock (its pixel formats' list, among others) waits with svcSleepThread(0), which hands the core only to
-// threads of the same priority. In crash report 01796148946 an image worker held that lock, inside SDL_AllocFormat
-// while decoding a preview, and never ran again: the main thread spun in SDL_FreeFormat for 20 s, and so did every
-// thread sharing its core. Linked with --wrap=SDL_AtomicLock, a wait sleeps instead, so the holder runs whatever its
+// threads of the same priority. The main thread runs above the image workers (0x28 against 0x2c in album mode): a
+// worker that took that lock, inside SDL_AllocFormat while decoding a preview, never ran again, and the main thread
+// spun in SDL_FreeFormat until the app was killed. Linked with --wrap=SDL_AtomicLock, a wait sleeps instead, so the holder runs whatever its
 // priority and core, and a long wait is logged.
 extern "C" void __wrap_SDL_AtomicLock(SDL_SpinLock* lock)
 {

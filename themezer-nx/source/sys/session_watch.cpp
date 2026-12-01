@@ -181,8 +181,8 @@ void watch(void*)
             lastFrame = now;
         else
         {
-            // the main loop stalled, or the journal's or the log's writer is stuck mid-write (crashfix5 froze with
-            // both writers stopped and no stall the watchdog could see)
+            // the main loop stalled, or the journal's or the log's writer is stuck mid-write (a freeze has stopped
+            // both writers before any stall the journal could record)
             const auto snapshotAt = snapshotStarted.load();
             const bool frozen = foreground && held == 0 && !exitRequested && last && now > last && now - last > kFrozenMs;
             const bool writerStuck = (snapshotAt && now > snapshotAt && now - snapshotAt > kStuckMs) ||
@@ -303,7 +303,7 @@ void begin()
     exitRequested = false;
     // Above the writer: it must run while every other thread of the app waits. A development build (version with
     // "-dev") only: a release never faults on purpose.
-    if (std::string_view(APP_VERSION).find("-dev") != std::string_view::npos)
+    if constexpr (std::string_view(APP_VERSION).contains("-dev"))
     {
         // the highest priority the process may use, on a core other than the main loop's when it may use one
         int priority = 0x2a, core = -2;

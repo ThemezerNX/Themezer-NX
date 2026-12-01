@@ -106,7 +106,6 @@ int App::run(const char* self)
     {
         // never block on nxlink: a stalled socket drops lines instead of holding up the log's writer
         fcntl(nxlink, F_SETFL, fcntl(nxlink, F_GETFL, 0) | O_NONBLOCK);
-        log::info("nxlink: socket %d, non-blocking", nxlink);
     }
     nifmInitialize(NifmServiceType_User);
     psmInitialize();
