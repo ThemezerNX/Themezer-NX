@@ -116,8 +116,15 @@ void init()
 #endif
 }
 
+const CancelToken& leaving()
+{
+    static const CancelToken token;
+    return token;
+}
+
 void exit()
 {
+    leaving().cancel();
     for (Queue& queue : lanes)
     {
         {

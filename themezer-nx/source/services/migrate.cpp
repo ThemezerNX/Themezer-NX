@@ -93,7 +93,7 @@ void v3Names(std::function<void(bool done)> then)
 
     jobs::run(jobs::Lane::Images, [old = std::move(old), asked, then] {
         std::vector<std::pair<std::string, std::string>> moves;
-        auto answers = themezer::checkUpdates(asked, CancelToken{});
+        auto answers = themezer::checkUpdates(asked, jobs::leaving()); // cancelled, it's not done: again next start
         const bool done = answers.has_value();
         if (!answers)
         {

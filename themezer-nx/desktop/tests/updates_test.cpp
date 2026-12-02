@@ -68,6 +68,11 @@ void post(std::function<void()> done)
 {
     done();
 }
+const CancelToken& leaving()
+{
+    static const CancelToken token;
+    return token;
+}
 } // namespace jobs
 namespace library
 {

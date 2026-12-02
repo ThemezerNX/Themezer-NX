@@ -33,6 +33,8 @@ enum class Lane : uint8_t
 
 void init();
 void exit();
+// Cancelled as exit() starts: for jobs nothing else cancels, so leaving doesn't wait out their requests.
+const CancelToken& leaving();
 
 // A job that runs out of memory (std::bad_alloc) is dropped and logged: what it would have posted never comes, so a job
 // whose caller waits on it catches that itself (ui::ProgressOverlay, scenes::Images, local::Library::rescan,

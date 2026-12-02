@@ -25,8 +25,8 @@ std::array<std::optional<Release>, 2> releases;
 // The latest release's version and .nro, from GitHub's API; nothing when it couldn't be asked or has none.
 std::optional<Release> latest(const char* repository)
 {
-    const net::Response response =
-        net::get(std::string("https://api.github.com/repos/") + repository + "/releases/latest", nullptr, nullptr, 15);
+    const std::string url = std::string("https://api.github.com/repos/") + repository + "/releases/latest";
+    const net::Response response = net::get(url, &jobs::leaving(), nullptr, 15);
     if (!response.ok())
     {
         log::warn("Updates: %s couldn't be checked (%s, HTTP %ld)", repository, response.error.c_str(),
