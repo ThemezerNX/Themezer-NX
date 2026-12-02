@@ -401,7 +401,7 @@ void reserveDecodePixels()
     log::info("Preview decodes: %zu KB kept", decodePixels ? kDecodePixels * 4 / 1024 : 0);
 }
 
-SDL_Surface* readPreview(const Entry& entry, int maxWidth, bool cover)
+SDL_Surface* readPreview(const Entry& entry, int maxWidth, bool cover, bool* none)
 {
     const auto done = [&](SDL_Surface* fitted) { return cover ? covered(fitted, maxWidth, maxWidth * 9 / 16) : fitted; };
     SDL_Surface* surface = nullptr;
@@ -412,7 +412,11 @@ SDL_Surface* readPreview(const Entry& entry, int maxWidth, bool cover)
         if (!jpeg)
             jpeg = archive::readFile(entry.path, "image.jpg", 8 * 1024 * 1024);
         if (!jpeg)
+        {
+            if (none)
+                *none = true;
             return nullptr;
+        }
 #ifndef TZ_DESKTOP
         std::string why;
         // covered, straight from the kept pixels to the card's size: no new block but the picture's own

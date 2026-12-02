@@ -13,11 +13,14 @@
 #include "scenes/images.hpp"
 #include "sys/audio.hpp"
 #include "ui/overlays.hpp"
+#include "sys/lock.hpp"
 #include "ui/widgets.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <mutex>
+#include <unordered_set>
 
 namespace tz::scenes
 {
@@ -574,21 +577,56 @@ void draw(const themezer::Item& item, float x, float y, float w, float h, bool s
 
 } // namespace card
 
+namespace
+{
+// Files with no picture to show (a damaged theme, one without a preview), by size, time and path: not asked for again,
+// every few seconds while the page is open, until the file changes.
+Lock noPictureLock;
+std::unordered_set<std::string> noPicture;
+
+std::string fileKey(const library::Entry& entry)
+{
+    return std::to_string(entry.size) + ":" + std::to_string(entry.modified) + ":" + entry.path;
+}
+
+bool hasNoPicture(const std::string& file)
+{
+    std::lock_guard held(noPictureLock);
+    return noPicture.contains(file);
+}
+
+SDL_Surface* previewOf(const library::Entry& entry, int width, bool cover = false)
+{
+    bool none = false;
+    SDL_Surface* surface = library::readPreview(entry, width, cover, &none);
+    if (none)
+    {
+        std::lock_guard held(noPictureLock);
+        noPicture.insert(fileKey(entry));
+    }
+    return surface;
+}
+} // namespace
+
 std::shared_ptr<Picture> localPicture(const library::Entry& entry, int width, bool cover)
 {
     // by path, size and time, so a file replaced by another isn't shown as the old one: a splash's update is as big
-    const std::string key = std::string(cover ? "sd-cover:" : "sd:") + std::to_string(width) + ":" +
-                            std::to_string(entry.size) + ":" + std::to_string(entry.modified) + ":" + entry.path;
-    return images().load(key, [entry, width, cover] { return library::readPreview(entry, width, cover); });
+    const std::string file = fileKey(entry);
+    if (hasNoPicture(file))
+        return nullptr;
+    const std::string key = std::string(cover ? "sd-cover:" : "sd:") + std::to_string(width) + ":" + file;
+    return images().load(key, [entry, width, cover] { return previewOf(entry, width, cover); });
 }
 
 std::shared_ptr<Picture> localBackdrop(const library::Entry& entry)
 {
-    const std::string key =
-        "sd-blur:" + std::to_string(entry.size) + ":" + std::to_string(entry.modified) + ":" + entry.path;
+    const std::string file = fileKey(entry);
+    if (hasNoPicture(file))
+        return nullptr;
+    const std::string key = "sd-blur:" + file;
     return images().load(key, [entry] {
         // its ThumbHash, as Themezer's pictures have, made from it at a size ThumbHash needs no more than
-        SDL_Surface* small = library::readPreview(entry, 100);
+        SDL_Surface* small = previewOf(entry, 100);
         SDL_Surface* blur = thumbHashOf(small);
         SDL_FreeSurface(small);
         return blur;
