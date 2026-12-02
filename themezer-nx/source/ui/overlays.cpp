@@ -233,16 +233,8 @@ void ActionSheet::draw()
     roundedRect(left, top, kSheetWidth, panelHeight() + 24, 24, color::kSurfaceSolid);
     const int count = static_cast<int>(actions_.size());
     const bool scrolls = count > visibleRows();
-    float titleRight = left + kSheetWidth - 32;
-    if (scrolls) // where the selection is in the list, as "3/16"
-    {
-        const std::string at = std::to_string(selected_ + 1) + "/" + std::to_string(count);
-        drawText(at, titleRight, textTop(top + kSheetHeader / 2 + 4, metric::kTextSmall), metric::kTextSmall,
-                 color::kTextDim, Align::Right);
-        titleRight -= textWidth(at, metric::kTextSmall) + 16;
-    }
     drawText(title_, left + 32, textTop(top + kSheetHeader / 2 + 4, metric::kTextLarge), metric::kTextLarge,
-             color::kText, Align::Left, titleRight - left - 32);
+             color::kText, Align::Left, kSheetWidth - 64);
 
     float y = top + kSheetHeader;
     const bool down = press_.down();
