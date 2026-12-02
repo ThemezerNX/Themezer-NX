@@ -140,10 +140,11 @@ void ActionSheet::update(Input& input, float dt)
     const float most = std::max(0.0f, kSheetRow * static_cast<float>(count) - view);
     if (input.repeated(key::kUp | key::kDown))
         velocity_ = 0; // a button stops a fling, so the row it chose stays chosen
-    if (scrolling_ && input.touchEnded)
+    // ended by the release, or by a touch gone without one (as grid_view's guard): only a release flings
+    if (scrolling_ && (input.touchEnded || !input.touching))
     {
         scrolling_ = false;
-        velocity_ = -input.velocityY;
+        velocity_ = input.touchEnded ? -input.velocityY : 0;
     }
     else if (input.dragging && most > 0)
     {
