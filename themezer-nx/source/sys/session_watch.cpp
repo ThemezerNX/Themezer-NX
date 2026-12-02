@@ -391,9 +391,11 @@ void saveFatal(const char* why) noexcept
         if (localtime_r(&now, &local))
             std::strftime(clock, sizeof(clock), "%H:%M:%S", &local);
         char line[256];
-        std::snprintf(line, sizeof(line), "%s.000 E the app stopped on a fatal error: %s (%llu used, %llu available)",
+        // the largest block says whether the heap was in pieces: an out-of-memory end with plenty available
+        std::snprintf(line, sizeof(line),
+                      "%s.000 E the app stopped on a fatal error: %s (%llu used, %llu available, largest block %zu KB)",
                       clock, why ? why : "", static_cast<unsigned long long>(memory.used),
-                      static_cast<unsigned long long>(memory.available));
+                      static_cast<unsigned long long>(memory.available), log::largestBlock() / 1024);
         next.report.log.emplace_back(line);
         const auto text = toText(next);
         (void)files::write(kPath, {reinterpret_cast<const uint8_t*>(text.data()), text.size()});
