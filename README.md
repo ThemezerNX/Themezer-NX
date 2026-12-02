@@ -42,7 +42,7 @@ To look at the UI on a computer, run `./desktop/themezer-nx-desktop` from `theme
 
 ### Translations
 
-The app speaks the console's language: `themezer-nx/romfs/lang/<code>.json` maps each English text to its translation (Japanese, French, German, Italian, Spanish, Dutch, European and Brazilian Portuguese, Russian, Korean, and Simplified and Traditional Chinese), and a text without one shows in English. The English in the code is the key (`source/core/strings.hpp`):
+The app speaks the console's language, or the one picked under Settings > Language (`"language": "<code>"` in `/Themes/ThemezerNX/settings.json`, applied at the next start; a new language goes in `kLanguages` in `core/strings.cpp` too): `themezer-nx/romfs/lang/<code>.json` maps each English text to its translation (Japanese, French, German, Italian, Spanish, Dutch, European and Brazilian Portuguese, Russian, Korean, and Simplified and Traditional Chinese), and a text without one shows in English. The English in the code is the key (`source/core/strings.hpp`):
 
 - `tr("Back")` for a text, `trf("Delete “{}”?", name)` to fill in its `{}`s in order.
 - `themezer::trError("Couldn't …", kind, detail)` for an error: its message translated, and in English for the log and the report.
