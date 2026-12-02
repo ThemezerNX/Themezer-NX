@@ -48,7 +48,13 @@ public:
     void updateOnExit(bool restart)
     {
         updateStaged_ = true;
-        restartAfterUpdate_ = restart;
+        restart_ = restart;
+    }
+    // Closes and opens again, as a new language needs; only where the loader can start the next .nro (envHasNextLoad).
+    void restart()
+    {
+        restart_ = true;
+        quit();
     }
 
 private:
@@ -65,7 +71,7 @@ private:
     std::string selfPath_; // without "sdmc:"
     int systemLanguage_ = -1; // English until run() asks
     bool updateStaged_ = false;
-    bool restartAfterUpdate_ = false;
+    bool restart_ = false;
 };
 
 } // namespace tz

@@ -314,10 +314,10 @@ int App::run(const char* self)
             log::info("Starting %s", args.c_str());
             if (const Result result = envSetNextLoad(installer, args.c_str()); R_FAILED(result))
                 log::error("NXThemes Installer hand-off failed: 0x%08x (%s)", result, installer);
-            restartAfterUpdate_ = false;
+            restart_ = false;
         }
     }
-    if (updateStaged_ && restartAfterUpdate_)
+    if (restart_)
     {
         const std::string arg = "sdmc:" + selfPath_;
         envSetNextLoad(selfPath_.c_str(), (arg.find(' ') != std::string::npos ? "\"" + arg + "\"" : arg).c_str());

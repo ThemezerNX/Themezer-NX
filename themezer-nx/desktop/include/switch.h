@@ -182,6 +182,7 @@ AppletType appletGetAppletType(void);
 Result appletGetExpectedMasterVolume(float* mainAppletVolume, float* libraryAppletVolume);
 Result appletChangeMainAppletMasterVolume(float volume, u64 unk);
 Result envSetNextLoad(const char* path, const char* argv);
+bool envHasNextLoad(void);
 
 #ifdef __cplusplus
 }

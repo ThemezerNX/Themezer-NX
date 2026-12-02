@@ -914,8 +914,18 @@ void chooseLanguage()
             return;
         config.language = std::move(code);
         config.save();
-        if (std::string_view(chosenLanguage(config.language, App::get().systemLanguage())) != language())
+        if (std::string_view(chosenLanguage(config.language, App::get().systemLanguage())) == language())
+            return;
+        // closing with installs queued hands over to NXThemes Installer instead
+        if (!envHasNextLoad() || installs::queuedCount() > 0)
+        {
             ui::toast(tr("The new language shows when Themezer-NX starts again"));
+            return;
+        }
+        scenes().emplace<ui::Dialog>(Icon::Globe, color::kPrimary, tr("Restart Themezer-NX?"),
+                                     tr("The new language shows when Themezer-NX starts again"),
+                                     std::vector<ui::DialogButton>{{tr("Later"), nullptr},
+                                                                   {tr("Restart now"), [] { App::get().restart(); }}});
     };
     ui::Action system{Icon::Globe, tr("System"), tr("The console's language"), true, false, [choose] { choose(""); }};
     system.checked = !languageName(setting);

@@ -584,6 +584,10 @@ Result envSetNextLoad(const char* path, const char* argv)
     std::printf("next load: %s %s\n", path, argv);
     return 0;
 }
+bool envHasNextLoad(void)
+{
+    return true;
+}
 
 int mbedtls_base64_decode(unsigned char* dst, size_t dlen, size_t* olen, const unsigned char* src, size_t slen)
 {
