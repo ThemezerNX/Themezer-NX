@@ -285,6 +285,11 @@ void Images::tick()
     if (now - lastSweep_ < 1)
         return;
     lastSweep_ = now;
+    {
+        // keys not looked at for a while, which the worker would skip anyway
+        std::lock_guard held(wantedLock);
+        std::erase_if(wanted, [now](const auto& seen) { return now - seen.second >= kStillWanted; });
+    }
     // once a second, the byte budget, sparing what was drawn in the last second
     const auto bytes = [](const Entry& entry) {
         return entry.picture ? static_cast<size_t>(entry.picture->width()) * entry.picture->height() * 4 : 0;
@@ -314,6 +319,8 @@ void Images::clear()
 {
     pictures_.clear();
     placeholders_.clear();
+    std::lock_guard held(wantedLock);
+    wanted.clear();
 }
 
 } // namespace tz::scenes
