@@ -22,6 +22,7 @@ constexpr float kSheetPadding = 12;
 constexpr float kSheetHeader = 72;
 constexpr float kSheetFooter = 56;
 constexpr int kSheetMaxRows = 10;
+constexpr float kSheetScrollbar = 6; // as a grid's (grid_view.cpp)
 constexpr float kButtonHeight = 56;
 
 // How much of a download is in: "1.2 of 3.4 MB", or "1.2 MB" while its size isn't known; nothing before it starts.
@@ -73,7 +74,11 @@ ActionSheet::ActionSheet(std::string title, std::vector<Action> actions, Color a
 
 int ActionSheet::visibleRows() const
 {
-    return std::min(static_cast<int>(actions_.size()), kSheetMaxRows);
+    // as many as fit below the top bar; the rest scroll
+    const float room =
+        metric::kHeight - metric::kTopBarHeight - kSheetHeader - kSheetPadding - (hasDetails() ? kSheetFooter : 12);
+    const int fit = std::max(1, static_cast<int>(room / kSheetRow));
+    return std::min({static_cast<int>(actions_.size()), kSheetMaxRows, fit});
 }
 
 bool ActionSheet::hasDetails() const
@@ -125,6 +130,14 @@ void ActionSheet::update(Input& input, float dt)
         step(-1);
     else if (input.repeated(key::kDown))
         step(1);
+    // a drag scrolls a list longer than the sheet a row at a time, the selection staying in view
+    drag_ = input.dragging ? drag_ - input.dy : 0;
+    if (const int rows = static_cast<int>(drag_ / kSheetRow); rows != 0 && count > visibleRows())
+    {
+        drag_ -= static_cast<float>(rows) * kSheetRow;
+        first_ = std::clamp(first_ + rows, 0, count - visibleRows());
+        selected_ = std::clamp(selected_, first_, first_ + visibleRows() - 1);
+    }
     first_ = std::clamp(first_, selected_ - visibleRows() + 1, selected_);
     if (highlight_ < 0)
         highlight_ = static_cast<float>(selected_);
@@ -203,8 +216,18 @@ void ActionSheet::draw()
     const float left = (metric::kWidth - kSheetWidth) / 2;
     shadow(left, top, kSheetWidth, panelHeight() + 24, 24, 32, ease(appear_));
     roundedRect(left, top, kSheetWidth, panelHeight() + 24, 24, color::kSurfaceSolid);
+    const int count = static_cast<int>(actions_.size());
+    const bool scrolls = count > visibleRows();
+    float titleRight = left + kSheetWidth - 32;
+    if (scrolls) // where the selection is in the list, as "3/16"
+    {
+        const std::string at = std::to_string(selected_ + 1) + "/" + std::to_string(count);
+        drawText(at, titleRight, textTop(top + kSheetHeader / 2 + 4, metric::kTextSmall), metric::kTextSmall,
+                 color::kTextDim, Align::Right);
+        titleRight -= textWidth(at, metric::kTextSmall) + 16;
+    }
     drawText(title_, left + 32, textTop(top + kSheetHeader / 2 + 4, metric::kTextLarge), metric::kTextLarge,
-             color::kText, Align::Left, kSheetWidth - 64);
+             color::kText, Align::Left, titleRight - left - 32);
 
     float y = top + kSheetHeader;
     const bool down = press_.down();
@@ -235,6 +258,14 @@ void ActionSheet::draw()
         drawText(action.label, left + 88, textTop(middle, metric::kTextNormal), metric::kTextNormal, textColor,
                  Align::Left, labelRight - left - 88);
         y += kSheetRow;
+    }
+    if (scrolls)
+    {
+        const float track = kSheetRow * static_cast<float>(visibleRows());
+        const float bar = std::max(48.0f, track * static_cast<float>(visibleRows()) / static_cast<float>(count));
+        const float at = static_cast<float>(first_) / static_cast<float>(count - visibleRows());
+        roundedRect(left + kSheetWidth - kSheetScrollbar - 4, top + kSheetHeader + (track - bar) * at, kSheetScrollbar,
+                    bar, kSheetScrollbar / 2, rgba(255, 255, 255, 60));
     }
     if (hasDetails() && selected_ >= 0 && selected_ < static_cast<int>(actions_.size()))
     {

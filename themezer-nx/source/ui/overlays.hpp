@@ -54,6 +54,7 @@ private:
     gfx::Color accent_;
     int selected_ = 0;
     int first_ = 0;
+    float drag_ = 0; // a drag's pixels not yet scrolled
     float highlight_ = -1;
     KeyPress press_;
     float appear_ = 0;
