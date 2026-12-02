@@ -243,27 +243,6 @@ void freeSurface(SDL_Surface* surface)
         fullPixelsTaken = false;
 }
 
-void logTextureCost()
-{
-#ifndef TZ_DESKTOP
-    // what a texture costs the heap, its GPU buffer included: the start of a log says whether the GPU's memory is the
-    // heap's (it is with this mesa) and how much a card's preview really takes
-    const auto cost = [](int w, int h) -> long {
-        SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ABGR8888);
-        if (!surface)
-            return -1;
-        const long before = mallinfo().uordblks;
-        SDL_Texture* texture = SDL_CreateTextureFromSurface(sdl(), surface);
-        const long after = mallinfo().uordblks;
-        SDL_DestroyTexture(texture);
-        SDL_FreeSurface(surface);
-        return texture ? after - before : -1;
-    };
-    log::info("Textures from the heap: 426x240 %ld KB, 32x18 %ld KB, 1280x720 %ld KB", cost(426, 240) / 1024,
-              cost(32, 18) / 1024, cost(1280, 720) / 1024);
-#endif
-}
-
 TextureStats textureStats()
 {
     return {liveTextures, liveBytes, spares.size(), failures};

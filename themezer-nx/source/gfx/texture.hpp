@@ -57,8 +57,6 @@ struct TextureStats
 };
 // Live pictures' textures, the spares kept, and how many textures couldn't be made so far.
 TextureStats textureStats();
-// Logs what a texture of a card's size, a placeholder's and the full screen's takes of the heap.
-void logTextureCost();
 
 // Decodes a PNG, JPEG or WebP. Safe on any thread. nullptr when it isn't an image.
 SDL_Surface* decodeImage(const void* data, size_t size);

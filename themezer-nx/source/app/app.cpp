@@ -136,7 +136,6 @@ int App::run(const char* self)
     gfx::reserveFullScreen(); // before the heap is in pieces
     library::reserveDecodePixels();
     gfx::loadIcons();
-    gfx::logTextureCost();
 
     mkdir("/Themes", 0777);
     mkdir("/Themes/ThemezerNX", 0777);
