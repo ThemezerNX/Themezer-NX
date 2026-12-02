@@ -81,7 +81,12 @@ int main()
     }
     const auto before = std::filesystem::current_path();
     std::filesystem::current_path(folder);
+    loadTranslations("en");
+    // another language's text without loading it: its own, else the loaded language's
+    assert(trIn("Back", "ru") == "Назад" && trIn("Open", "ru") == "Open" && trIn("Back", "xx") == "Back");
+    assert(trIn("Back", "en") == "Back");
     loadTranslations("ru");
+    assert(trIn("Back", "en") == "Back" && trIn("Search", "xx") == "Search" && trIn("Back", "xx") == "Назад");
     std::filesystem::current_path(before);
     assert(std::string(language()) == "ru");
     assert(std::string(tr("Back")) == "Назад");

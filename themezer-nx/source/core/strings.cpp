@@ -86,22 +86,31 @@ const char* chosenLanguage(std::string_view setting, int setLanguage)
     return languageCode(setLanguage);
 }
 
+namespace
+{
+// romfs:/lang/<code>.json parsed, or nullptr: no such file, or not JSON
+cJSON* readLanguage(std::string_view language)
+{
+    const std::string path = "romfs:/lang/" + std::string(language) + ".json";
+    FILE* file = std::fopen(path.c_str(), "rb");
+    if (!file)
+        return nullptr;
+    std::string text;
+    char chunk[4096];
+    while (const size_t length = std::fread(chunk, 1, sizeof(chunk), file))
+        text.append(chunk, length);
+    std::fclose(file);
+    return cJSON_Parse(text.c_str());
+}
+} // namespace
+
 void loadTranslations(const char* language)
 {
     translations.clear();
     code = language;
     if (code == "en")
         return;
-    const std::string path = "romfs:/lang/" + code + ".json";
-    FILE* file = std::fopen(path.c_str(), "rb");
-    if (!file)
-        return;
-    std::string text;
-    char chunk[4096];
-    while (const size_t length = std::fread(chunk, 1, sizeof(chunk), file))
-        text.append(chunk, length);
-    std::fclose(file);
-    cJSON* root = cJSON_Parse(text.c_str());
+    cJSON* root = readLanguage(code);
     const cJSON* entry = nullptr;
     cJSON_ArrayForEach(entry, root)
     {
@@ -124,6 +133,17 @@ void loadTranslations(const char* language)
             translations.emplace(entry->string, std::move(forms));
     }
     cJSON_Delete(root);
+}
+
+std::string trIn(const char* english, std::string_view language)
+{
+    if (language == "en")
+        return english;
+    cJSON* root = readLanguage(language);
+    const cJSON* entry = cJSON_GetObjectItemCaseSensitive(root, english);
+    std::string text = cJSON_IsString(entry) && *entry->valuestring ? entry->valuestring : tr(english);
+    cJSON_Delete(root);
+    return text;
 }
 
 const char* language()

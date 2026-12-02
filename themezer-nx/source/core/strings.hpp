@@ -36,6 +36,9 @@ void loadTranslations(const char* code);
 const char* language();
 
 const char* tr(const char* english);
+// The text in another language than the one loaded, read from its file each time: for a few texts, such as asking
+// whether to restart into that language. tr()'s when that language doesn't have it.
+std::string trIn(const char* english, std::string_view language);
 
 // Replaces each "{}" in pattern with the next argument.
 std::string format(std::string_view pattern, std::initializer_list<std::string_view> args);

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Keeps the translations in themezer-nx/romfs/lang/ in step with the app's English texts.
 
-The keys are the string literals in tr("..."), trf("...", ...), trn("one", "other", count, ...) and an error's
+The keys are the string literals in tr("..."), trf("...", ...), trIn("...", language), trn("one", "other", count, ...) and an error's
 themezer::trError("...", ...) in themezer-nx/source/ (see core/strings.hpp), both arms of a ternary included; a trn's key is its other form, and its
 value in a translation is an array of the language's plural forms (core/plural.hpp).
 
@@ -153,7 +153,7 @@ def extract():
     for path in sources():
         toks, marked = tokens(path.read_text(encoding="utf-8"))
         for i, (_, value, line) in enumerate(toks):
-            if not is_call(toks, i, ("tr", "trf", "trn", "trPlural", "trError")):
+            if not is_call(toks, i, ("tr", "trf", "trn", "trPlural", "trError", "trIn")):
                 continue
             if i and toks[i - 1][0] == "name" and toks[i - 1][1] != "return":  # its declaration, not a call
                 continue
@@ -233,7 +233,7 @@ def english():
                 continue
             # the innermost call decides, std::string() and plain parentheses aside
             call = next((c for c in reversed(calls) if c and not c.startswith("std::")), None)
-            if call in ("tr", "trf", "trn", "trPlural", "trError") or call in NOT_SHOWN:
+            if call in ("tr", "trf", "trn", "trPlural", "trError", "trIn") or call in NOT_SHOWN:
                 continue
             if toks[i - 1][1] == "include":
                 continue
