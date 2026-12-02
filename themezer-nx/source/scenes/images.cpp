@@ -130,7 +130,15 @@ std::shared_ptr<gfx::Picture> Images::load(const std::string& key, std::function
             {
                 log::error("Picture: out of memory while making it");
             }
-            jobs::post([key, surface] { scenes::images().loaded(key, surface); });
+            try
+            {
+                jobs::post([key, surface] { scenes::images().loaded(key, surface); });
+            }
+            catch (const std::bad_alloc&)
+            {
+                gfx::freeSurface(surface); // perhaps the full screen's pixels, taken until freed
+                throw;
+            }
         });
     }
     catch (const std::bad_alloc&)
@@ -151,10 +159,10 @@ void Images::loaded(const std::string& key, SDL_Surface* surface)
         return;
     }
     Entry& entry = it->second;
-    const std::string safeKey = key.substr(0, key.find_first_of("?#"));
     const bool decoded = surface != nullptr;
     try
     {
+        const std::string safeKey = key.substr(0, key.find_first_of("?#"));
         if (!decoded)
         {
             log::warn("Picture %.80s: not loaded (why is logged above)", safeKey.c_str());
