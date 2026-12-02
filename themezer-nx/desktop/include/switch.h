@@ -225,6 +225,8 @@ Result setMakeLanguage(u64 LanguageCode, SetLanguage* Language);
 struct SetSysFirmwareVersion { char display_version[24] = "21.0.0"; };
 inline Result setsysInitialize() { return 0; }
 inline Result setsysGetFirmwareVersion(SetSysFirmwareVersion*) { return 0; }
+enum SetSysProductModel { SetSysProductModel_Invalid = 0, SetSysProductModel_Nx = 1 };
+inline Result setsysGetProductModel(SetSysProductModel* model) { *model = SetSysProductModel_Nx; return 0; }
 inline void setsysExit() {}
 enum SplConfigItem { SplConfigItem_Desktop = 65000 };
 inline Result splInitialize() { return 0; }

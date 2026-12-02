@@ -57,7 +57,7 @@ std::string toJson(const Report& report)
     const std::string memory = ",\"launch\":" + quote(report.launch) + ",\"memory\":{\"used\":" +
         std::to_string(report.memoryUsed) + ",\"available\":" + std::to_string(report.memoryAvailable) + "}";
     std::string base = "{\"version\":" + quote(report.version) + ",\"firmware\":" + quote(report.firmware) +
-                       ",\"atmosphere\":" + quote(report.atmosphere) +
+                       ",\"atmosphere\":" + quote(report.atmosphere) + ",\"model\":" + quote(report.model) +
                        ",\"kind\":" + quote(report.kindText.empty() ? std::string(themezer::kindName(report.kind)) : report.kindText) + ",\"message\":" + quote(report.message) +
                        ",\"detail\":" + quote(report.detail) + memory + ",\"log\":[";
     std::vector<std::string> lines;

@@ -3,6 +3,7 @@
 #include "core/strings.hpp"
 #include "sys/log.hpp"
 #include "ui/overlays.hpp"
+#include <iterator>
 #include <string_view>
 #include <switch.h>
 
@@ -17,6 +18,13 @@ void send(Report report)
         SetSysFirmwareVersion version{};
         if (R_SUCCEEDED(setsysGetFirmwareVersion(&version)))
             report.firmware = version.display_version;
+        // libnx's names, for the developers
+        constexpr const char* kModels[] = {"Invalid", "Nx", "Copper", "Iowa", "Hoag", "Calcio", "Aula"}; // i18n: English
+        if (SetSysProductModel model{}; R_SUCCEEDED(setsysGetProductModel(&model)))
+        {
+            const auto index = static_cast<size_t>(model);
+            report.model = index < std::size(kModels) ? kModels[index] : std::to_string(index);
+        }
         setsysExit();
     }
     if (R_SUCCEEDED(splInitialize()))

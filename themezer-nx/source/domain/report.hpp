@@ -18,6 +18,7 @@ struct Report
     std::string launch = "unknown";
     uint64_t memoryUsed = 0, memoryAvailable = 0;
     std::string kindText; // a previous session: crash, freeze, fatal error or unclean exit
+    std::string model = "unknown"; // the console's: Nx, Iowa, Hoag, Aula, ... (libnx's names)
 };
 std::string toJson(const Report& report);
 } // namespace tz::report

@@ -21,6 +21,10 @@ int main()
     report.memoryUsed = 123;
     report.memoryAvailable = 456;
     auto json = report::toJson(report);
+    assert(json.find("\"atmosphere\":\"1.10.0\",\"model\":\"unknown\"") != std::string::npos);
+    report.model = "Aula";
+    json = report::toJson(report);
+    assert(json.find("\"model\":\"Aula\"") != std::string::npos);
     assert(json.find("\"launch\":\"application\",\"memory\":{\"used\":123,\"available\":456}") != std::string::npos);
     assert(json.find("quote\\u0022 slash\\u005c\\u000a\\u0001") != std::string::npos);
     assert(json.find("bad\xef\xbf\xbd") != std::string::npos);
