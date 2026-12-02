@@ -120,7 +120,8 @@ int App::run(const char* self)
         // never block on nxlink: a stalled socket drops lines instead of holding up the log's writer
         fcntl(nxlink, F_SETFL, fcntl(nxlink, F_GETFL, 0) | O_NONBLOCK);
     }
-    // the console's language, before anything shows a text: workers make texts too
+    // the settings' language, else the console's, before anything shows a text: workers make texts too
+    config_.load();
     SetLanguage setLanguage = SetLanguage_ENUS;
     if (R_SUCCEEDED(setInitialize()))
     {
@@ -129,8 +130,10 @@ int App::run(const char* self)
             setMakeLanguage(code, &setLanguage);
         setExit();
     }
-    loadTranslations(languageCode(setLanguage));
-    log::info("Language: %s (%d)", language(), static_cast<int>(setLanguage));
+    systemLanguage_ = setLanguage;
+    loadTranslations(chosenLanguage(config_.language, setLanguage));
+    log::info("Language: %s (console %d, setting \"%s\")", language(), static_cast<int>(setLanguage),
+              config_.language.c_str());
     nifmInitialize(NifmServiceType_User);
     psmInitialize();
     status_ = readStatus();
@@ -154,7 +157,6 @@ int App::run(const char* self)
 
     auto lastSession = session::takeLastSession();
     session::begin();
-    config_.load();
     audio::init();
     audio::quietHome();
     applyConfig();

@@ -15,6 +15,19 @@ namespace tz
 // The file of a language of the console (a SetLanguage), or "en" for English and anything without one: a regional
 // variant without a file of its own takes its base language's.
 const char* languageCode(int setLanguage);
+// A language the app can be set to, by its code and its name in itself ("Deutsch").
+struct Language
+{
+    const char* code;
+    const char* name;
+};
+// English and every language with a file, in the order the setting lists them.
+extern const Language kLanguages[13];
+// The language to show: the setting's ("de"; Config::language) when it is one of kLanguages, and the console's
+// otherwise, so a missing, empty or unknown setting follows the console.
+const char* chosenLanguage(std::string_view setting, int setLanguage);
+// The name of the language with that code in itself, or nullptr for none of kLanguages.
+const char* languageName(std::string_view code);
 // Loads romfs:/lang/<code>.json; "en", or a file that isn't there, leaves the English. Once, before anything is shown:
 // workers make texts too.
 void loadTranslations(const char* code);

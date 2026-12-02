@@ -58,6 +58,32 @@ const char* languageCode(int setLanguage)
     }
 }
 
+const Language kLanguages[13] = {
+    {"en", "English"},   {"de", "Deutsch"}, {"es", "Español"},  {"fr", "Français"},          {"it", "Italiano"},
+    {"nl", "Nederlands"}, {"pt", "Português"}, {"pt-BR", "Português (Brasil)"}, {"ru", "Русский"}, {"ja", "日本語"},
+    {"ko", "한국어"},     {"zh-Hans", "简体中文"}, {"zh-Hant", "繁體中文"},
+};
+
+const char* languageName(std::string_view code)
+{
+    for (const Language& language : kLanguages)
+    {
+        if (code == language.code)
+            return language.name;
+    }
+    return nullptr;
+}
+
+const char* chosenLanguage(std::string_view setting, int setLanguage)
+{
+    for (const Language& language : kLanguages)
+    {
+        if (setting == language.code)
+            return language.code;
+    }
+    return languageCode(setLanguage);
+}
+
 void loadTranslations(const char* language)
 {
     translations.clear();

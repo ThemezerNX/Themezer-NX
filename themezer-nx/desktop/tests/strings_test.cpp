@@ -30,6 +30,23 @@ int main()
         assert(code == "en" || std::filesystem::exists("../romfs/lang/" + code + ".json"));
     }
 
+    // the language setting: one of the app's languages, else the console's (missing, empty or unknown: System)
+    assert(std::string(chosenLanguage("", SetLanguage_DE)) == "de");
+    assert(std::string(chosenLanguage("zh-Hans", SetLanguage_ENUS)) == "zh-Hans");
+    assert(std::string(chosenLanguage("ko", SetLanguage_FR)) == "ko");
+    assert(std::string(chosenLanguage("en", SetLanguage_JA)) == "en");
+    assert(std::string(chosenLanguage("xx", SetLanguage_PTBR)) == "pt-BR");
+    assert(std::string(chosenLanguage("ZH-HANS", SetLanguage_IT)) == "it");
+    assert(std::string(languageName("zh-Hant")) == "繁體中文" && languageName("") == nullptr && !languageName("xx"));
+    for (const Language& option : kLanguages)
+    {
+        const std::string code = option.code;
+        assert(code == "en" || std::filesystem::exists("../romfs/lang/" + code + ".json"));
+    }
+    // and every language with a file can be chosen
+    for (const auto& file : std::filesystem::directory_iterator("../romfs/lang"))
+        assert(languageName(file.path().stem().string()));
+
     assert(pluralForm("en", 1) == 0 && pluralForm("en", 0) == 1 && pluralForm("de", 2) == 1);
     assert(pluralForm("fr", 0) == 0 && pluralForm("fr", 1) == 0 && pluralForm("fr", 2) == 1);
     assert(pluralForm("pt-BR", 0) == 0 && pluralForm("pt-BR", 2) == 1 && pluralForm("pt", 0) == 1);

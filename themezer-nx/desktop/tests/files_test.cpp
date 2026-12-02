@@ -1,7 +1,9 @@
 // make -C desktop test: the SD card's riskiest file steps. updates::replace and its recovery after a power cut,
 // files::write, what NXThemes Installer is handed (installs), and the installed record's pending, record and dropped
-// steps (installed::refresh). The SD card is a folder under /tmp (sd.h); the network and the workers are faked.
+// steps (installed::refresh), and the settings file (Config). The SD card is a folder under /tmp (sd.h); the network and
+// the workers are faked.
 
+#include "app/config.hpp"
 #include "domain/installed.hpp"
 #include "domain/installs.hpp"
 #include "services/updates.hpp"
@@ -317,6 +319,39 @@ void testRecord()
     std::puts("installed: pending, record, kept, recovered and dropped passed");
 }
 
+// settings.json: an old one without a language follows the console; a language, even one this version doesn't know,
+// is kept through a save; System is saved as no language
+void testConfig()
+{
+    fresh();
+    const std::string path = "/Themes/ThemezerNX/settings.json";
+    put(path, R"({"music": false, "sfx": true, "updateCheck": true, "migrations": {"v3-names": true}})");
+    Config old;
+    old.load();
+    assert(!old.music && old.language.empty() && old.migrations.contains("v3-names"));
+
+    old.language = "zh-Hans";
+    old.save();
+    Config chosen;
+    chosen.load();
+    assert(chosen.language == "zh-Hans" && !chosen.music && chosen.migrations.contains("v3-names"));
+
+    put(path, R"({"language": "xx-Future"})");
+    Config unknown;
+    unknown.load();
+    assert(unknown.language == "xx-Future");
+    unknown.save();
+    assert(get(path).find("\"language\":\"xx-Future\"") != std::string::npos);
+
+    put(path, R"({"language": 7})");
+    Config wrong;
+    wrong.load();
+    assert(wrong.language.empty());
+    wrong.save();
+    assert(get(path).find("language") == std::string::npos);
+    std::puts("settings: an old file, a language, an unknown one kept, and a wrong one dropped passed");
+}
+
 } // namespace
 
 std::string tz::library::fingerprint(const std::string& path)
@@ -331,6 +366,7 @@ int main()
     testRemoveFolder();
     testInstaller();
     testRecord();
+    testConfig();
     std::system(("rm -rf " + kDir).c_str());
     return 0;
 }

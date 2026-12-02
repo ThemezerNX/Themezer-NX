@@ -29,6 +29,8 @@ public:
     ui::SceneStack& scenes() { return scenes_; }
     const Status& status() const { return status_; }
     Config& config() { return config_; }
+    // The console's language at the start (a SetLanguage), which the language setting "System" follows.
+    int systemLanguage() const { return systemLanguage_; }
     void applyConfig();
     // Leaves at the end of the frame, starting NXThemes Installer when installs are queued; installerCopied when
     // installs::copyForInstaller has run for them.
@@ -61,6 +63,7 @@ private:
     bool quitting_ = false;
     bool installerCopied_ = false;
     std::string selfPath_; // without "sdmc:"
+    int systemLanguage_ = -1; // English until run() asks
     bool updateStaged_ = false;
     bool restartAfterUpdate_ = false;
 };

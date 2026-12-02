@@ -42,6 +42,8 @@ void Config::load()
         sfx = cJSON_IsTrue(item);
     if (const cJSON* item = cJSON_GetObjectItem(root, "updateCheck"); cJSON_IsBool(item))
         updateCheck = cJSON_IsTrue(item);
+    if (const cJSON* item = cJSON_GetObjectItem(root, "language"); cJSON_IsString(item))
+        language = item->valuestring;
     const cJSON* done = nullptr;
     cJSON_ArrayForEach(done, cJSON_GetObjectItem(root, "migrations"))
     {
@@ -57,6 +59,8 @@ void Config::save() const
     cJSON_AddBoolToObject(root, "music", music);
     cJSON_AddBoolToObject(root, "sfx", sfx);
     cJSON_AddBoolToObject(root, "updateCheck", updateCheck);
+    if (!language.empty())
+        cJSON_AddStringToObject(root, "language", language.c_str());
     cJSON* done = cJSON_AddObjectToObject(root, "migrations");
     for (const std::string& id : migrations)
         cJSON_AddBoolToObject(done, id.c_str(), true);

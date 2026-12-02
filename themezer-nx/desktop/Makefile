@@ -113,8 +113,8 @@ build/tests/autopilot_test: tests/autopilot_test.cpp ../source/domain/autopilot_
 	@mkdir -p $(dir $@)
 	$(CXX) -std=c++23 -g -O1 $(TEST_SANITIZE) -Iinclude -I../source -DTZ_DEVTOOLS $^ -o $@
 
-# replace, files::write, installs and the installed record, on an SD card in a folder of the test's (sd.h)
-build/tests/files_test: tests/files_test.cpp ../source/services/updates.cpp ../source/sys/files.cpp \
+# replace, files::write, installs, the installed record and the settings, on an SD card in a folder of the test's (sd.h)
+build/tests/files_test: tests/files_test.cpp ../source/services/updates.cpp ../source/sys/files.cpp ../source/app/config.cpp \
                         ../source/domain/installs.cpp ../source/domain/installed.cpp ../source/domain/names.cpp \
                         ../source/domain/outdated.cpp ../source/core/version.cpp $(STRINGS)
 	@mkdir -p $(dir $@)
