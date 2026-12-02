@@ -134,10 +134,10 @@ private:
     std::string status_;
 };
 
-// A task that runs on the network worker while this shows its progress.
 // A task of a ProgressOverlay ran out of memory: tells the player.
 void taskOutOfMemory();
 
+// A task that runs on the network worker while this shows its progress.
 class ProgressOverlay final : public Scene
 {
 public:
@@ -157,26 +157,24 @@ public:
         auto overlay = std::unique_ptr<ProgressOverlay>(new ProgressOverlay(std::move(options)));
         auto progress = overlay->progress_;
         auto done = overlay->done_;
-        jobs::run(jobs::Lane::Network, [work = std::move(work), finish = std::move(finish), progress, done,
+        auto lost = overlay->lost_;
+        jobs::run(jobs::Lane::Network, [work = std::move(work), finish = std::move(finish), progress, done, lost,
                                         token = overlay->token_]() mutable {
-            std::shared_ptr<Result> result;
             try
             {
-                result = std::make_shared<Result>(work(*progress, token));
+                auto result = std::make_shared<Result>(work(*progress, token));
+                jobs::post([finish = std::move(finish), result, done]() mutable {
+                    done->store(true);
+                    finish(std::move(*result));
+                });
             }
             catch (const std::bad_alloc&)
             {
-                // the overlay closes, saying so, instead of waiting for good
-                jobs::post([done] {
-                    done->store(true);
-                    taskOutOfMemory();
-                });
+                // the overlay closes, saying so, instead of waiting for good; no post, which would allocate again
+                lost->store(true);
+                done->store(true);
                 throw;
             }
-            jobs::post([finish = std::move(finish), result, done]() mutable {
-                done->store(true);
-                finish(std::move(*result));
-            });
         });
         return overlay;
     }
@@ -192,6 +190,7 @@ private:
     Options options_;
     std::shared_ptr<TaskProgress> progress_ = std::make_shared<TaskProgress>();
     std::shared_ptr<std::atomic<bool>> done_ = std::make_shared<std::atomic<bool>>(false);
+    std::shared_ptr<std::atomic<bool>> lost_ = std::make_shared<std::atomic<bool>>(false); // ran out of memory
     CancelToken token_;
     float appear_ = 0;
     float shown_ = 0;

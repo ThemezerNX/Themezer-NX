@@ -438,7 +438,11 @@ void ProgressOverlay::update(Input& input, float dt)
         sfx::play(sfx::Sound::Back);
     }
     if (done_->load())
+    {
         close();
+        if (lost_->exchange(false)) // once, should this run again before the overlay goes
+            taskOutOfMemory();
+    }
 }
 
 void ProgressOverlay::draw()
