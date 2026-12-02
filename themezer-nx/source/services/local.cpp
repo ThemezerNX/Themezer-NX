@@ -6,6 +6,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <memory>
 #include <unordered_map>
 #include <utility>
@@ -236,8 +237,8 @@ std::expected<void, themezer::Error> Library::removePack(std::string dir)
         else
             error = themezer::storageError(entries_[index].path);
     }
-    // fails, and the folder stays, when something else is in it
-    if (rmdir(dir.c_str()) != 0)
+    // the folder stays, not an error, when something else is in it (a .part, a .old, the player's own file)
+    if (rmdir(dir.c_str()) != 0 && errno != ENOTEMPTY)
         error = themezer::storageError(dir);
     std::sort(gone.rbegin(), gone.rend());
     for (size_t index : gone)
