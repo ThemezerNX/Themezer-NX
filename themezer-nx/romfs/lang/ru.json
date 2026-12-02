@@ -299,10 +299,10 @@
   "Couldn't share the error": "Не удалось отправить ошибку",
   "The server couldn't answer the request.": "Сервер не смог ответить на запрос.",
   "Themezer's answer wasn't what the app expected. Try again later.": "Ответ Themezer оказался не тем, что ожидало приложение. Попробуйте позже.",
+  "Themezer's server had a problem (HTTP {}). Try again later.": "На сервере Themezer произошла ошибка (HTTP {}). Попробуйте позже.",
   "There isn't enough memory to finish this download.": "Недостаточно памяти, чтобы завершить это скачивание.",
   "Couldn't connect securely. Check the console's date and time in System Settings: a wrong clock makes secure connections fail.": "Нет защищённого соединения. Проверьте дату и время консоли в Системных настройках: из-за неверных часов защищённое соединение не работает.",
   "Couldn't reach Themezer. Check the console's internet connection and try again.": "Не удаётся связаться с Themezer. Проверьте подключение консоли к интернету и попробуйте снова.",
-  "Themezer's server had a problem (HTTP {}). Try again later.": "На сервере Themezer произошла ошибка (HTTP {}). Попробуйте позже.",
   "Home Menu": "Меню HOME",
   "Lockscreen": "Экран блокировки",
   "All Apps": "Все программы",
@@ -324,6 +324,7 @@
   "The SD card is full.": "SD-карта заполнена.",
   "Couldn't access the file on the SD card.": "Нет доступа к файлу на SD-карте.",
   "{} of {} MB": "{} из {} МБ",
+  "There isn't enough memory to finish this.": "Недостаточно памяти, чтобы завершить это.",
   "Cancelling…": "Отмена…",
   "Cancel": "Отмена"
 }

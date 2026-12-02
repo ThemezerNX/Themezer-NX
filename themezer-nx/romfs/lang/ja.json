@@ -255,10 +255,10 @@
   "Couldn't share the error": "エラーを共有できませんでした",
   "The server couldn't answer the request.": "サーバーがリクエストに応答できませんでした。",
   "Themezer's answer wasn't what the app expected. Try again later.": "Themezerの応答が想定と違いました。後でもう一度お試しください。",
+  "Themezer's server had a problem (HTTP {}). Try again later.": "Themezerのサーバーで問題が起きました（HTTP {}）。後でもう一度お試しください。",
   "There isn't enough memory to finish this download.": "このダウンロードを終えるためのメモリが足りません。",
   "Couldn't connect securely. Check the console's date and time in System Settings: a wrong clock makes secure connections fail.": "安全に接続できません。本体設定で日付と時刻を確認してください。時計がずれていると、安全な接続に失敗します。",
   "Couldn't reach Themezer. Check the console's internet connection and try again.": "Themezerにつながりません。本体のインターネット接続を確認して、もう一度お試しください。",
-  "Themezer's server had a problem (HTTP {}). Try again later.": "Themezerのサーバーで問題が起きました（HTTP {}）。後でもう一度お試しください。",
   "Home Menu": "HOMEメニュー",
   "Lockscreen": "ロック画面",
   "All Apps": "すべてのソフト",
@@ -280,6 +280,7 @@
   "The SD card is full.": "SDカードがいっぱいです。",
   "Couldn't access the file on the SD card.": "SDカードのファイルにアクセスできませんでした。",
   "{} of {} MB": "{} / {} MB",
+  "There isn't enough memory to finish this.": "これを終えるためのメモリが足りません。",
   "Cancelling…": "キャンセル中…",
   "Cancel": "キャンセル"
 }

@@ -422,7 +422,7 @@ ProgressOverlay::~ProgressOverlay()
 
 void taskOutOfMemory()
 {
-    toast(tr("There isn't enough memory to finish this download."), ToastKind::Warning);
+    toast(tr("There isn't enough memory to finish this."), ToastKind::Warning);
 }
 
 void ProgressOverlay::update(Input& input, float dt)

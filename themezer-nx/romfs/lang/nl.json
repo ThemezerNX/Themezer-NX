@@ -277,10 +277,10 @@
   "Couldn't share the error": "Kon de fout niet delen",
   "The server couldn't answer the request.": "De server kon het verzoek niet beantwoorden.",
   "Themezer's answer wasn't what the app expected. Try again later.": "Het antwoord van Themezer was niet wat de app verwachtte. Probeer het later opnieuw.",
+  "Themezer's server had a problem (HTTP {}). Try again later.": "De server van Themezer had een probleem (HTTP {}). Probeer het later opnieuw.",
   "There isn't enough memory to finish this download.": "Niet genoeg geheugen om deze download af te maken.",
   "Couldn't connect securely. Check the console's date and time in System Settings: a wrong clock makes secure connections fail.": "Geen veilige verbinding. Controleer datum en tijd van de console in de Systeeminstellingen: een verkeerde klok laat beveiligde verbindingen mislukken.",
   "Couldn't reach Themezer. Check the console's internet connection and try again.": "Kon Themezer niet bereiken. Controleer de internetverbinding van de console en probeer het opnieuw.",
-  "Themezer's server had a problem (HTTP {}). Try again later.": "De server van Themezer had een probleem (HTTP {}). Probeer het later opnieuw.",
   "Home Menu": "HOME-menu",
   "Lockscreen": "Vergrendelscherm",
   "All Apps": "Alle software",
@@ -302,6 +302,7 @@
   "The SD card is full.": "De SD-kaart is vol.",
   "Couldn't access the file on the SD card.": "Kon het bestand op de SD-kaart niet openen.",
   "{} of {} MB": "{} van {} MB",
+  "There isn't enough memory to finish this.": "Niet genoeg geheugen om dit af te maken.",
   "Cancelling…": "Annuleren…",
   "Cancel": "Annuleren"
 }

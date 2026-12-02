@@ -255,10 +255,10 @@
   "Couldn't share the error": "오류를 공유하지 못했어요",
   "The server couldn't answer the request.": "서버가 요청에 응답하지 못했어요.",
   "Themezer's answer wasn't what the app expected. Try again later.": "Themezer의 응답이 예상과 달라요. 나중에 다시 시도하세요.",
+  "Themezer's server had a problem (HTTP {}). Try again later.": "Themezer 서버에 문제가 생겼어요 (HTTP {}). 나중에 다시 시도하세요.",
   "There isn't enough memory to finish this download.": "이 다운로드를 마칠 메모리가 부족해요.",
   "Couldn't connect securely. Check the console's date and time in System Settings: a wrong clock makes secure connections fail.": "안전하게 연결할 수 없어요. 본체 설정에서 날짜와 시간을 확인하세요. 시계가 틀리면 안전한 연결이 실패해요.",
   "Couldn't reach Themezer. Check the console's internet connection and try again.": "Themezer에 연결할 수 없어요. 본체의 인터넷 연결을 확인하고 다시 시도하세요.",
-  "Themezer's server had a problem (HTTP {}). Try again later.": "Themezer 서버에 문제가 생겼어요 (HTTP {}). 나중에 다시 시도하세요.",
   "Home Menu": "HOME 메뉴",
   "Lockscreen": "잠금 화면",
   "All Apps": "모든 소프트웨어",
@@ -280,6 +280,7 @@
   "The SD card is full.": "SD 카드가 꽉 찼어요.",
   "Couldn't access the file on the SD card.": "SD 카드의 파일에 접근할 수 없어요.",
   "{} of {} MB": "{} / {} MB",
+  "There isn't enough memory to finish this.": "이 작업을 마칠 메모리가 부족해요.",
   "Cancelling…": "취소 중…",
   "Cancel": "취소"
 }

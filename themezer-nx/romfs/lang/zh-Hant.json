@@ -255,10 +255,10 @@
   "Couldn't share the error": "無法分享錯誤",
   "The server couldn't answer the request.": "伺服器無法回應請求。",
   "Themezer's answer wasn't what the app expected. Try again later.": "Themezer 的回應與預期不符。請稍後再試。",
+  "Themezer's server had a problem (HTTP {}). Try again later.": "Themezer 的伺服器出了問題（HTTP {}）。請稍後再試。",
   "There isn't enough memory to finish this download.": "記憶體不足，無法完成此下載。",
   "Couldn't connect securely. Check the console's date and time in System Settings: a wrong clock makes secure connections fail.": "無法建立安全連線。請在主機設定中檢查主機的日期和時間：時鐘不準會導致安全連線失敗。",
   "Couldn't reach Themezer. Check the console's internet connection and try again.": "無法連線到 Themezer。請檢查主機的網路連線後重試。",
-  "Themezer's server had a problem (HTTP {}). Try again later.": "Themezer 的伺服器出了問題（HTTP {}）。請稍後再試。",
   "Home Menu": "HOME選單",
   "Lockscreen": "鎖定畫面",
   "All Apps": "所有軟體",
@@ -280,6 +280,7 @@
   "The SD card is full.": "SD卡已滿。",
   "Couldn't access the file on the SD card.": "無法存取SD卡上的檔案。",
   "{} of {} MB": "{} / {} MB",
+  "There isn't enough memory to finish this.": "記憶體不足，無法完成此操作。",
   "Cancelling…": "正在取消…",
   "Cancel": "取消"
 }

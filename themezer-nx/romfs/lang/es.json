@@ -277,10 +277,10 @@
   "Couldn't share the error": "No se pudo compartir el error",
   "The server couldn't answer the request.": "El servidor no pudo responder a la solicitud.",
   "Themezer's answer wasn't what the app expected. Try again later.": "La respuesta de Themezer no fue la esperada. Inténtalo más tarde.",
+  "Themezer's server had a problem (HTTP {}). Try again later.": "El servidor de Themezer tuvo un problema (HTTP {}). Inténtalo más tarde.",
   "There isn't enough memory to finish this download.": "No hay memoria suficiente para terminar esta descarga.",
   "Couldn't connect securely. Check the console's date and time in System Settings: a wrong clock makes secure connections fail.": "No se pudo conectar de forma segura. Comprueba la fecha y la hora de la consola en Configuración de la consola: un reloj mal puesto hace fallar las conexiones seguras.",
   "Couldn't reach Themezer. Check the console's internet connection and try again.": "No se pudo conectar con Themezer. Comprueba la conexión a internet de la consola y vuelve a intentarlo.",
-  "Themezer's server had a problem (HTTP {}). Try again later.": "El servidor de Themezer tuvo un problema (HTTP {}). Inténtalo más tarde.",
   "Home Menu": "Menú HOME",
   "Lockscreen": "Pantalla de bloqueo",
   "All Apps": "Todos los programas",
@@ -302,6 +302,7 @@
   "The SD card is full.": "La tarjeta SD está llena.",
   "Couldn't access the file on the SD card.": "No se pudo acceder al archivo de la tarjeta SD.",
   "{} of {} MB": "{} de {} MB",
+  "There isn't enough memory to finish this.": "No hay memoria suficiente para terminar esto.",
   "Cancelling…": "Cancelando…",
   "Cancel": "Cancelar"
 }

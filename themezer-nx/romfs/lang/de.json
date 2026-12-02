@@ -277,10 +277,10 @@
   "Couldn't share the error": "Der Fehler konnte nicht geteilt werden",
   "The server couldn't answer the request.": "Der Server konnte die Anfrage nicht beantworten.",
   "Themezer's answer wasn't what the app expected. Try again later.": "Die Antwort von Themezer war nicht wie erwartet. Versuche es später erneut.",
+  "Themezer's server had a problem (HTTP {}). Try again later.": "Der Server von Themezer hatte ein Problem (HTTP {}). Versuche es später erneut.",
   "There isn't enough memory to finish this download.": "Zu wenig Speicher, um diesen Download fertigzustellen.",
   "Couldn't connect securely. Check the console's date and time in System Settings: a wrong clock makes secure connections fail.": "Keine sichere Verbindung. Prüfe Datum und Uhrzeit der Konsole in den Systemeinstellungen: Eine falsche Uhr lässt sichere Verbindungen scheitern.",
   "Couldn't reach Themezer. Check the console's internet connection and try again.": "Themezer nicht erreichbar. Prüfe die Internetverbindung der Konsole und versuche es erneut.",
-  "Themezer's server had a problem (HTTP {}). Try again later.": "Der Server von Themezer hatte ein Problem (HTTP {}). Versuche es später erneut.",
   "Home Menu": "HOME-Menü",
   "Lockscreen": "Sperrbildschirm",
   "All Apps": "Alle Software",
@@ -302,6 +302,7 @@
   "The SD card is full.": "Die SD-Karte ist voll.",
   "Couldn't access the file on the SD card.": "Kein Zugriff auf die Datei auf der SD-Karte.",
   "{} of {} MB": "{} von {} MB",
+  "There isn't enough memory to finish this.": "Zu wenig Speicher, um das fertigzustellen.",
   "Cancelling…": "Wird abgebrochen…",
   "Cancel": "Abbrechen"
 }
