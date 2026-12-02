@@ -167,13 +167,12 @@ std::shared_ptr<Picture> Picture::fromSurface(SDL_Surface* surface)
     {
         // none of its size to fill, and no room for a new one: the spares give their room back for one more try, all
         // but the full screen's, which is there so it never has to
-        for (SDL_Texture* spare : std::exchange(spares, {}))
-        {
+        std::erase_if(spares, [](SDL_Texture* spare) {
             if (spare == fullTexture)
-                spares.push_back(spare);
-            else
-                SDL_DestroyTexture(spare);
-        }
+                return false;
+            SDL_DestroyTexture(spare);
+            return true;
+        });
         texture = make();
     }
     owned.reset();
@@ -188,6 +187,8 @@ std::shared_ptr<Picture> Picture::fromSurface(SDL_Surface* surface)
 
 void reserveFullScreen()
 {
+    // all the spares there can be, so ~Picture's push_back (noexcept) never allocates: kSpares counts the full screen's
+    spares.reserve(kSpares + kBigSpares + 1);
     const size_t bytes = size_t{kFullWidth} * kFullHeight * 4;
     fullPixels = std::malloc(bytes);
     fullTexture = SDL_CreateTexture(sdl(), SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, kFullWidth, kFullHeight);
