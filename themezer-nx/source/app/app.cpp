@@ -291,7 +291,15 @@ int App::run(const char* self)
     if (installer && installs::queuedCount() > 0)
     {
         // closed from HOME, not the menu's Exit: the copies of names the installer can't take aren't made yet
-        const bool copied = installerCopied_ || installs::copyForInstaller().has_value();
+        bool copied = installerCopied_;
+        if (!copied)
+        {
+            const auto made = installs::copyForInstaller();
+            copied = made.has_value();
+            if (!made)
+                log::error("NXThemes Installer not started: the queued files couldn't be copied for it: %s (%s)",
+                           made.error().english.c_str(), made.error().detail.c_str());
+        }
         const std::string args = installs::installerArgs(installer);
         // the menu exit already respects the loader's limit (see exitApp)
         if (copied && args.size() <= installs::kMaxArgs)
