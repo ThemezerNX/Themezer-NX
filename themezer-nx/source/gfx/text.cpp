@@ -1,6 +1,7 @@
 #include "gfx/text.hpp"
 
 #include "gfx/renderer.hpp"
+#include "sys/log.hpp"
 
 #include <SDL2/SDL_ttf.h>
 #include <switch.h>
@@ -225,6 +226,9 @@ bool initText(std::string_view language)
         return false;
     for (size_t i = 0; i < kFontCount; ++i)
         fontLoaded[i] = R_SUCCEEDED(plGetSharedFontByType(&fontData[i], kFonts[i]));
+    // every console has them all, whatever its region: a language set in the app draws as on a console set to it
+    log::info("Fonts: standard %d, Chinese (Simplified) %d, extended %d, Chinese (Traditional) %d, Korean %d",
+              fontLoaded[0], fontLoaded[1], fontLoaded[2], fontLoaded[3], fontLoaded[4]);
     return fontLoaded[0];
 }
 
