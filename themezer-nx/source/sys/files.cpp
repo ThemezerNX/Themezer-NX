@@ -1,8 +1,12 @@
 #include "sys/files.hpp"
 
 #include "services/updates.hpp"
-#include <cstdio>
+#include <dirent.h>
 #include <unistd.h>
+
+#include <cerrno>
+#include <cstdio>
+#include <string>
 
 namespace tz::files
 {
@@ -26,5 +30,30 @@ std::expected<void, themezer::Error> write(const std::string& path, std::span<co
         return std::unexpected(themezer::storageError(path, failure));
     }
     return updates::replace(part, path);
+}
+
+std::expected<void, themezer::Error> removeFolder(const std::string& path)
+{
+    if (rmdir(path.c_str()) == 0)
+        return {};
+    const int code = errno;
+    if (DIR* dir = opendir(path.c_str()))
+    {
+        bool empty = true;
+        while (const dirent* entry = readdir(dir))
+        {
+            if (std::string_view name = entry->d_name; name != "." && name != "..")
+            {
+                empty = false;
+                break;
+            }
+        }
+        closedir(dir);
+        if (!empty)
+            return {};
+    }
+    auto error = themezer::storageError(path, code);
+    error.detail = path + " (errno " + std::to_string(code) + ")"; // i18n: English
+    return std::unexpected(error);
 }
 }

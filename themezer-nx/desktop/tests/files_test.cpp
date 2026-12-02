@@ -195,6 +195,25 @@ void testWrite()
     std::puts("files::write: new, over one, and a missing folder passed");
 }
 
+void testRemoveFolder()
+{
+    fresh();
+    const std::string pack = "/Themes/ThemezerNX/Glass by someone (Themezer-20388)";
+    mkdir(pack.c_str(), 0755);
+    assert(files::removeFolder(pack) && !exists(pack));
+
+    // something else in it: the folder stays, and that isn't an error
+    mkdir(pack.c_str(), 0755);
+    put(pack + "/notes.txt", "stray file");
+    assert(files::removeFolder(pack) && get(pack + "/notes.txt") == "stray file");
+
+    // one that can't go and has nothing in it is an error, with errno in its detail
+    const auto missing = files::removeFolder("/Themes/ThemezerNX/not there");
+    assert(!missing && missing.error().kind == themezer::ErrorKind::Storage);
+    assert(missing.error().detail.find("(errno ") != std::string::npos);
+    std::puts("files::removeFolder: empty, with a stray file, and missing passed");
+}
+
 themezer::Item item(const std::string& id, const std::string& name, int target)
 {
     themezer::Item made;
@@ -309,6 +328,7 @@ int main()
 {
     testReplace();
     testWrite();
+    testRemoveFolder();
     testInstaller();
     testRecord();
     std::system(("rm -rf " + kDir).c_str());
