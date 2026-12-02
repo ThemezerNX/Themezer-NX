@@ -54,6 +54,13 @@ int main()
         assert(script.errors[4] == "line 5: fly");
         assert(script.errors[6] == "1 repeat without an end");
     }
+    {
+        // a shot's name is a file name, never a path
+        const Script script = parse("shot themes-grid_1\nshot ../x\nshot a/b\n");
+        assert(script.steps.size() == 1 && script.steps[0].kind == Step::Kind::Shot &&
+               script.steps[0].text == "themes-grid_1");
+        assert(script.errors.size() == 2);
+    }
     assert(parse("").steps.empty() && parse("").errors.empty());
-    std::puts("autopilot: commands, keys, comments, repeat blocks, loop and bad lines passed");
+    std::puts("autopilot: commands, keys, comments, repeat blocks, loop, shots and bad lines passed");
 }

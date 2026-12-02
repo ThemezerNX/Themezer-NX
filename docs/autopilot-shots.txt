@@ -1,0 +1,49 @@
+# Themezer-NX autopilot: screenshots for the website, for development builds (a version with -dev).
+# Copy to /Themes/ThemezerNX/autopilot.txt and start the build from hbmenu; the shots land in /switch/themezer-nx/shots.
+# The sorts and search were chosen so the 12 items on screen are original art (checked against the API, December 2026).
+
+step start
+wait 180
+press B                 # a dialog left from the last session, if there is one
+wait 30
+press MINUS             # the SD card -> Online (packs)
+wait 120
+press R                 # themes
+wait 120
+
+step themes, most downloaded
+press X                 # Sort & filter
+wait 30
+press A                 # Sort
+wait 30
+repeat 6                # Trending now -> Most downloaded
+  press DOWN
+  wait 8
+end
+press A
+wait 600               # the page comes; shot then waits for its pictures
+shot themes-grid
+
+step a theme's page
+press A                 # the first: Purple Skies ANIMATED Home by Hsushi
+wait 600
+shot theme-details
+press B
+wait 60
+
+step packs, abstract, most saved
+press L                 # packs
+wait 120
+press X                 # Sort, straight away for packs
+wait 30
+repeat 8                # Trending now -> Most saved
+  press DOWN
+  wait 8
+end
+press A
+wait 120
+type abstract
+press Y
+wait 600
+shot packs-grid
+quit

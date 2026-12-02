@@ -20,6 +20,7 @@
 #include <malloc.h>
 #include <map>
 #include <utility>
+#include <vector>
 #include <sys/stat.h>
 
 namespace tz::autopilot
@@ -35,6 +36,9 @@ constexpr const char* kScriptPath = "/Themes/ThemezerNX/autopilot.txt";
 constexpr const char* kReportPath = "/Themes/ThemezerNX/autopilot-report.txt";
 // outside /Themes, so the library never lists what it downloads and no file of the user's is touched
 constexpr const char* kDownloadFolder = "/switch/.themezer-nx-autopilot";
+constexpr const char* kShotFolder = "/switch/themezer-nx/shots";
+constexpr int kShotSettleFrames = 60; // no picture coming for this long: the last ones have faded in
+constexpr int kShotMaxFrames = 60 * 30;
 constexpr double kStatsSeconds = 5;
 constexpr double kStallMs = 1000; // a frame this long fails its step
 constexpr double kAsleepMs = 3000; // one longer is the console asleep
@@ -76,10 +80,40 @@ size_t peakPictures = 0, peakBytes = 0, peakLines = 0;
 int downloading = 0;
 std::string downloadError;
 
+// a shot: frames waited, and of them the last in a row with no picture coming
+int shotFrames = 0, shotSettled = 0;
+
 // A step's failures, each said once: one download's doesn't hide another's.
 void failStep(const std::string& why)
 {
     stepFailure += (stepFailure.empty() ? "" : "; ") + why;
+}
+
+// The screen as kShotFolder/<name>.jpg, through caps:sc (hbloader may use any service; no debug mode on 10.0.0+).
+void takeShot(const std::string& name)
+{
+    std::vector<uint8_t> jpeg(1024 * 1024);
+    u64 size = 0;
+    Result rc = capsscInitialize();
+    if (R_SUCCEEDED(rc))
+    {
+        rc = capsscCaptureJpegScreenShot(&size, jpeg.data(), jpeg.size(), ViLayerStack_Default, 1'000'000'000);
+        capsscExit();
+    }
+    if (R_FAILED(rc))
+    {
+        char code[16];
+        std::snprintf(code, sizeof(code), "0x%x", rc);
+        failStep("shot " + name + ": caps:sc " + code);
+        return;
+    }
+    mkdir("/switch/themezer-nx", 0777);
+    mkdir(kShotFolder, 0777);
+    const std::string path = std::string(kShotFolder) + "/" + name + ".jpg";
+    if (auto saved = files::write(path, {jpeg.data(), size}); !saved)
+        failStep("shot " + name + ": " + saved.error().english);
+    else
+        log::info("autopilot: shot %s, %llu bytes", path.c_str(), static_cast<unsigned long long>(size));
 }
 
 double secondsSince(u64 tick)
@@ -317,6 +351,18 @@ void frame()
         if (downloading == 3)
             failStep("download " + step.text + ": " + downloadError);
         downloading = 0;
+        ++current;
+        return;
+    }
+    if (step.kind == Step::Kind::Shot)
+    {
+        shotSettled = scenes::images().coming() == 0 ? shotSettled + 1 : 0;
+        if (shotSettled < kShotSettleFrames && ++shotFrames < kShotMaxFrames)
+            return;
+        if (shotSettled < kShotSettleFrames)
+            failStep("shot " + step.text + ": pictures still coming after 30 s");
+        takeShot(step.text);
+        shotFrames = shotSettled = 0;
         ++current;
         return;
     }

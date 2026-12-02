@@ -4,6 +4,7 @@
 
 #include <switch.h>
 
+#include <algorithm>
 #include <cctype>
 #include <charconv>
 #include <optional>
@@ -137,6 +138,15 @@ Script parse(std::string_view text)
         else if (command == "download" && w.size() == 2 &&
                  (w[1] == "packs" || w[1] == "themes" || w[1] == "splashes"))
             out.push_back({Step::Kind::Download, 0, 0, std::string(w[1])});
+        else if (command == "shot" && w.size() == 2)
+        {
+            // a file name: nothing that leaves the shots folder
+            ok = std::all_of(w[1].begin(), w[1].end(), [](char c) {
+                return std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_';
+            });
+            if (ok)
+                out.push_back({Step::Kind::Shot, 0, 0, std::string(w[1])});
+        }
         else if (command == "stats" && w.size() == 1)
             out.push_back({Step::Kind::Stats});
         else if (command == "quit" && w.size() == 1)

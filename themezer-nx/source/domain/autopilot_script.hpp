@@ -8,6 +8,8 @@
 //                                 queued the keyboard is cancelled
 //   download packs|themes|splashes  the first item Themezer lists of that kind, into the autopilot's own folder; waits
 //   stats                         logs the frame times and counts now
+//   shot <name>                   once the pictures on screen are in, the screen as /switch/themezer-nx/shots/<name>.jpg
+//                                 (letters, digits, - and _); waits
 //   repeat <times> ... end        the lines between, that many times
 //   loop <minutes>                start over at the end until that long has gone by
 //   quit                          the report, then the app closes
@@ -35,10 +37,11 @@ struct Step
         Type,
         Download,
         Stats,
+        Shot,
         Quit,
     };
     Kind kind = Kind::Wait;
-    int frames = 0; // 0 for the steps that take no time; a download takes as long as it takes
+    int frames = 0; // 0 for the steps that take no time; a download or shot takes as long as it takes
     uint64_t keys = 0;
     std::string text;
 };

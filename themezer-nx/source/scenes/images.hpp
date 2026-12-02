@@ -34,6 +34,15 @@ public:
     // Pictures and placeholders kept with a texture: with the app's icons, what gfx counts as pictures.
     size_t cachedPictures() const { return withTexture(pictures_); }
     size_t cachedPlaceholders() const { return withTexture(placeholders_); }
+    // Pictures drawn this frame that haven't come yet, or failed and wait to be tried again: a placeholder or nothing
+    // on the screen in their place.
+    size_t coming() const
+    {
+        size_t count = 0;
+        for (const auto& [key, entry] : pictures_)
+            count += entry.drawnFrame == frame_ && !entry.picture;
+        return count;
+    }
     void clear();
 
 private:
