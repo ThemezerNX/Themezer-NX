@@ -30,8 +30,13 @@ public:
     const Status& status() const { return status_; }
     Config& config() { return config_; }
     void applyConfig();
-    // Leaves at the end of the frame, starting NXThemes Installer when installs are queued.
-    void quit() { quitting_ = true; }
+    // Leaves at the end of the frame, starting NXThemes Installer when installs are queued; installerCopied when
+    // installs::copyForInstaller has run for them.
+    void quit(bool installerCopied = false)
+    {
+        quitting_ = true;
+        installerCopied_ = installerCopied;
+    }
 
     // The .nro it runs from, and where a new one goes until the app closes: it can't be replaced while it runs.
     const std::string& selfPath() const { return selfPath_; }
@@ -54,6 +59,7 @@ private:
     bool statusReading_ = false; // on a worker
     Config config_;
     bool quitting_ = false;
+    bool installerCopied_ = false;
     std::string selfPath_; // without "sdmc:"
     bool updateStaged_ = false;
     bool restartAfterUpdate_ = false;

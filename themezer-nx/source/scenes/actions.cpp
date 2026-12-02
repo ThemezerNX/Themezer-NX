@@ -459,7 +459,7 @@ void exitApp()
             return;
         }
     }
-    App::get().quit();
+    App::get().quit(true);
 }
 
 // Which of the pack's themes to install, one for each part (asked where it has more than one), then whether to

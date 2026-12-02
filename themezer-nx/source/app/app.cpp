@@ -290,9 +290,11 @@ int App::run(const char* self)
     const char* installer = installs::installerPath();
     if (installer && installs::queuedCount() > 0)
     {
+        // closed from HOME, not the menu's Exit: the copies of names the installer can't take aren't made yet
+        const bool copied = installerCopied_ || installs::copyForInstaller().has_value();
         const std::string args = installs::installerArgs(installer);
         // the menu exit already respects the loader's limit (see exitApp)
-        if (args.size() <= installs::kMaxArgs)
+        if (copied && args.size() <= installs::kMaxArgs)
         {
             installed::noteQueued();
             log::info("Starting %s", args.c_str());
