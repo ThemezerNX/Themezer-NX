@@ -208,7 +208,8 @@ int App::run(const char* self)
     if (!installs::installerPath())
         scenes::offerInstaller();
 
-    if (lastSession)
+    // a development session's isn't sent (report::send), so it isn't offered
+    if (lastSession && !lastSession->version.contains("-dev"))
     {
         const auto report = std::move(*lastSession);
         // the report says it in English, for the developers
