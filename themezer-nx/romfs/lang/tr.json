@@ -128,6 +128,8 @@
   "Music": "Müzik",
   "Sound effects": "Ses efektleri",
   "Check SD card for updates": "SD karttaki güncellemeleri denetle",
+  "Check for app updates": "Uygulama güncellemelerini denetle",
+  "Asks GitHub for new versions of Themezer-NX and NXThemes Installer at start": "Açılışta GitHub'a Themezer-NX ve NXThemes Installer'ın yeni sürümlerini sorar",
   "System (the console's language)": "Sistem (konsolun dili)",
   "Settings": "Ayarlar",
   "ID (find it on themezer.net)": "Kimlik (themezer.net'te bulabilirsin)",

@@ -962,6 +962,15 @@ void openSettings()
         action.icon = box(config.updateCheck);
     };
     actions.push_back(std::move(updates));
+    ui::Action appUpdates{box(App::get().config().appUpdateCheck), tr("Check for app updates"),
+                          tr("Asks GitHub for new versions of Themezer-NX and NXThemes Installer at start")};
+    appUpdates.toggle = [box](ui::Action& action) {
+        Config& config = App::get().config();
+        config.appUpdateCheck = !config.appUpdateCheck;
+        config.save();
+        action.icon = box(config.appUpdateCheck);
+    };
+    actions.push_back(std::move(appUpdates));
     const char* language = languageName(App::get().config().language);
     actions.push_back({Icon::Globe, tr("Language"), language ? language : tr("System (the console's language)"), true,
                        false, chooseLanguage});

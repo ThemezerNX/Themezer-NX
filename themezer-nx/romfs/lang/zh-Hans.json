@@ -116,6 +116,8 @@
   "Music": "音乐",
   "Sound effects": "音效",
   "Check SD card for updates": "检查SD卡上的更新",
+  "Check for app updates": "检查应用更新",
+  "Asks GitHub for new versions of Themezer-NX and NXThemes Installer at start": "启动时向 GitHub 查询 Themezer-NX 和 NXThemes Installer 的新版本",
   "System (the console's language)": "跟随系统（主机的语言）",
   "Settings": "设置",
   "ID (find it on themezer.net)": "ID（可在 themezer.net 上找到）",

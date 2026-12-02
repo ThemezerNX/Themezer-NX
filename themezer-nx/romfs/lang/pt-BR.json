@@ -128,6 +128,8 @@
   "Music": "Música",
   "Sound effects": "Efeitos sonoros",
   "Check SD card for updates": "Procurar atualizações no cartão SD",
+  "Check for app updates": "Procurar atualizações dos apps",
+  "Asks GitHub for new versions of Themezer-NX and NXThemes Installer at start": "Ao abrir, pergunta ao GitHub se há versões novas do Themezer-NX e do NXThemes Installer",
   "System (the console's language)": "Sistema (o idioma do console)",
   "Settings": "Configurações",
   "ID (find it on themezer.net)": "ID (veja em themezer.net)",

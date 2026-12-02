@@ -116,6 +116,8 @@
   "Music": "音楽",
   "Sound effects": "効果音",
   "Check SD card for updates": "SDカードのアップデートを確認",
+  "Check for app updates": "アプリのアップデートを確認",
+  "Asks GitHub for new versions of Themezer-NX and NXThemes Installer at start": "起動時にGitHubでThemezer-NXとNXThemes Installerの新しいバージョンを確認します",
   "System (the console's language)": "システム（本体の言語）",
   "Settings": "設定",
   "ID (find it on themezer.net)": "ID（themezer.netで確認できます）",
