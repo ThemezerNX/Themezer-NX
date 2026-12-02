@@ -28,7 +28,10 @@ Snapshot base;
 std::atomic<uint64_t> lastFrame{0};
 std::atomic<bool> foreground{true}, stopping{false}, active{false};
 std::atomic<int> held{0};
-std::atomic<bool> dirty{true};
+// A new log line: written within kWriteEveryMs. A focus change (urgent) is written at once.
+std::atomic<bool> dirty{true}, urgent{false};
+// Each write is a file and four or five FAT directory updates next to the player's downloads: not more often.
+constexpr uint64_t kWriteEveryMs = 2000;
 // Where the main loop is, for a freeze: the journal names the phase it stopped in.
 std::atomic<const char*> mainPhase{"start"};
 std::atomic<uint64_t> phaseSince{0};
@@ -118,7 +121,7 @@ void onApplet(AppletHookType type, void*)
     {
         foreground = appletGetFocusState() == AppletFocusState_InFocus;
         lastFrame = nowMs();
-        dirty = true;
+        urgent = true;
         wake.notify_one();
     }
     else if (type == AppletHookType_OnResume)
@@ -136,12 +139,12 @@ void onApplet(AppletHookType type, void*)
 void changed()
 {
     dirty = true;
-    wake.notify_one();
 }
 
 void run(void*)
 {
     uint64_t previous = nowMs(), nextWrite = 0;
+    bool wasStalled = false;
     while (!stopping)
     {
         const auto now = nowMs();
@@ -151,10 +154,16 @@ void run(void*)
         previous = now;
         try
         {
-            if (dirty.exchange(false) || now >= nextWrite)
+            // while the main loop is stalled, every time, so the journal says for how long
+            const auto last = lastFrame.load();
+            const bool stalled = foreground && held == 0 && last && now >= last && now - last >= 1000;
+            // and once when a stall ends, or the journal would say stalled until the next log line
+            if (urgent.exchange(false) || (now >= nextWrite && (dirty || stalled || wasStalled)))
             {
+                dirty = false;
+                wasStalled = stalled;
                 snapshot();
-                nextWrite = now + 1000;
+                nextWrite = now + kWriteEveryMs;
             }
         }
         catch (...)
