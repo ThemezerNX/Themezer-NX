@@ -138,6 +138,8 @@ void ActionSheet::update(Input& input, float dt)
     // a list longer than the sheet scrolls by pixels: after the selection, or 1:1 under a finger, then a fling
     const float view = kSheetRow * static_cast<float>(visibleRows());
     const float most = std::max(0.0f, kSheetRow * static_cast<float>(count) - view);
+    if (input.repeated(key::kUp | key::kDown))
+        velocity_ = 0; // a button stops a fling, so the row it chose stays chosen
     if (scrolling_ && input.touchEnded)
     {
         scrolling_ = false;
