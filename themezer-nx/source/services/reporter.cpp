@@ -32,8 +32,9 @@ void send(Report report)
     if (const char* override = themezerDesktopReportUrl())
         url = override;
 #endif
-    // only releases send, as in Themezer-3DS: a development build's errors are the developer's own
-    if (std::string_view(APP_VERSION).contains("-dev"))
+    // only releases send, as in Themezer-3DS: a development build's errors are the developer's own, also a crashed
+    // development session's that a release shares later
+    if (std::string_view(APP_VERSION).contains("-dev") || report.version.contains("-dev"))
     {
         log::info("A development build doesn't send the report (%zu bytes)", toJson(report).size());
         ui::toast(tr("Not sent: development builds don't share errors"));
