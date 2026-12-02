@@ -182,7 +182,21 @@ std::shared_ptr<Picture> Picture::fromSurface(SDL_Surface* surface)
         return nullptr;
     }
     SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
-    return std::shared_ptr<Picture>(new Picture(texture, width, height));
+    Picture* picture = nullptr;
+    try
+    {
+        picture = new Picture(texture, width, height);
+    }
+    catch (const std::bad_alloc&)
+    {
+        // the full screen's was taken out of the spares by reuse: it goes back, or the reservation is lost for good
+        if (texture == fullTexture)
+            spares.push_back(texture);
+        else
+            SDL_DestroyTexture(texture);
+        throw;
+    }
+    return std::shared_ptr<Picture>(picture); // if this throws, it deletes the picture, which gives the texture back
 }
 
 void reserveFullScreen()
