@@ -24,8 +24,9 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "themezer-nx" / "source"
 LANG = ROOT / "themezer-nx" / "romfs" / "lang"
-# core/strings.cpp's codes, and how many plural forms each has
-LANGUAGES = {"ja": 1, "fr": 2, "de": 2, "it": 2, "es": 2, "zh-Hans": 1, "ko": 1, "nl": 2, "pt": 2, "pt-BR": 2, "ru": 3, "zh-Hant": 1}
+# core/strings.cpp's codes, and how many plural forms each has (pl, tr and uk only from the Language setting)
+LANGUAGES = {"ja": 1, "fr": 2, "de": 2, "it": 2, "es": 2, "zh-Hans": 1, "ko": 1, "nl": 2, "pt": 2, "pt-BR": 2, "ru": 3, "zh-Hant": 1,
+             "pl": 3, "tr": 2, "uk": 3}
 
 # files with no text the user sees: the log, the autopilot of development builds, formats, others' code
 ENGLISH_FILES = (

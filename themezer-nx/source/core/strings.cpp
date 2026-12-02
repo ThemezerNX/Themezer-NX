@@ -58,10 +58,12 @@ const char* languageCode(int setLanguage)
     }
 }
 
-const Language kLanguages[13] = {
-    {"en", "English"},   {"de", "Deutsch"}, {"es", "Español"},  {"fr", "Français"},          {"it", "Italiano"},
-    {"nl", "Nederlands"}, {"pt", "Português"}, {"pt-BR", "Português (Brasil)"}, {"ru", "Русский"}, {"ja", "日本語"},
-    {"ko", "한국어"},     {"zh-Hans", "简体中文"}, {"zh-Hant", "繁體中文"},
+const Language kLanguages[16] = {
+    {"en", "English"},     {"de", "Deutsch"},    {"es", "Español"},   {"fr", "Français"},
+    {"it", "Italiano"},    {"nl", "Nederlands"}, {"pl", "Polski"},    {"pt", "Português"},
+    {"pt-BR", "Português (Brasil)"},             {"tr", "Türkçe"},    {"ru", "Русский"},
+    {"uk", "Українська"},  {"ja", "日本語"},     {"ko", "한국어"},    {"zh-Hans", "简体中文"},
+    {"zh-Hant", "繁體中文"},
 };
 
 const char* languageName(std::string_view code)

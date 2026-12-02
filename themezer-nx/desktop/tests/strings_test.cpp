@@ -53,6 +53,11 @@ int main()
     assert(pluralForm("ja", 5) == 0 && pluralForm("zh-Hant", 1) == 0 && pluralForm("ko", 2) == 0);
     assert(pluralForm("ru", 1) == 0 && pluralForm("ru", 21) == 0 && pluralForm("ru", 11) == 2);
     assert(pluralForm("ru", 2) == 1 && pluralForm("ru", 24) == 1 && pluralForm("ru", 12) == 2);
+    assert(pluralForm("uk", 1) == 0 && pluralForm("uk", 22) == 1 && pluralForm("uk", 11) == 2 && pluralForm("uk", 0) == 2);
+    assert(pluralForm("pl", 1) == 0 && pluralForm("pl", 2) == 1 && pluralForm("pl", 24) == 1 && pluralForm("pl", 5) == 2);
+    assert(pluralForm("pl", 21) == 2 && pluralForm("pl", 12) == 2 && pluralForm("pl", 0) == 2 && pluralForm("pl", 101) == 2);
+    assert(pluralForm("tr", 1) == 0 && pluralForm("tr", 0) == 1 && pluralForm("tr", 2) == 1);
+    assert(std::string(chosenLanguage("uk", SetLanguage_RU)) == "uk" && std::string(languageName("tr")) == "Türkçe");
     assert(pluralForm("ru", 5) == 2 && pluralForm("ru", 0) == 2 && pluralForm("ru", 111) == 2);
 
     assert(format("{} of {}", {"1", "3"}) == "1 of 3");
