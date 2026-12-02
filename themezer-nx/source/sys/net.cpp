@@ -96,6 +96,7 @@ void loadCaCerts(const std::string& bundle)
     }
     const auto* infos = reinterpret_cast<const SslBuiltInCertificateInfo*>(builtIns.data());
     caCerts.clear();
+    size_t bundled = 0;
     // i18n: English
     constexpr std::string_view kBegin = "-----BEGIN CERTIFICATE-----", kEnd = "-----END CERTIFICATE-----";
     for (size_t begin = bundle.find(kBegin); begin != std::string::npos; begin = bundle.find(kBegin, begin + 1))
@@ -113,6 +114,7 @@ void loadCaCerts(const std::string& bundle)
                                   reinterpret_cast<const unsigned char*>(base64.data()), base64.size()) != 0)
             continue;
         der.resize(length);
+        ++bundled;
         const bool builtIn = std::any_of(infos, infos + total, [&der](const SslBuiltInCertificateInfo& info) {
             return info.status == SslTrustedCertStatus_EnabledTrusted && info.cert_size == der.size() &&
                    std::memcmp(info.cert_data, der.data(), der.size()) == 0;
@@ -120,7 +122,8 @@ void loadCaCerts(const std::string& bundle)
         if (!builtIn)
             caCerts.push_back(std::move(der));
     }
-    log::info("CA bundle: %zu roots the console doesn't trust, of %u built in", caCerts.size(), total);
+    log::info("CA bundle: %zu of its %zu roots added; the console trusts the others already (%u built in)",
+              caCerts.size(), bundled, total);
 }
 #endif
 
