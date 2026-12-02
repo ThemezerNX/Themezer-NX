@@ -899,6 +899,39 @@ void downloadPack(const Item& pack)
     runPackDownloads(pack, all, false, true);
 }
 
+namespace
+{
+// The language setting's choices: the console's, then each of core/strings' languages in its own name. One that isn't
+// the language in use applies when the app starts again: the texts on screen and the workers' are made already.
+void chooseLanguage()
+{
+    const std::string setting = App::get().config().language;
+    std::vector<ui::Action> actions;
+    int current = 0;
+    const auto choose = [](std::string code) {
+        Config& config = App::get().config();
+        if (code == config.language)
+            return;
+        config.language = std::move(code);
+        config.save();
+        if (std::string_view(chosenLanguage(config.language, App::get().systemLanguage())) != language())
+            ui::toast(tr("The new language shows when Themezer-NX starts again"));
+    };
+    ui::Action system{Icon::Globe, tr("System"), tr("The console's language"), true, false, [choose] { choose(""); }};
+    system.checked = !languageName(setting);
+    actions.push_back(std::move(system));
+    for (const Language& option : kLanguages)
+    {
+        ui::Action action{Icon::Globe, option.name, "", true, false, [choose, code = option.code] { choose(code); }};
+        action.checked = setting == option.code;
+        if (action.checked)
+            current = static_cast<int>(actions.size());
+        actions.push_back(std::move(action));
+    }
+    scenes().emplace<ui::ActionSheet>(tr("Language"), std::move(actions), color::kPrimary, current);
+}
+} // namespace
+
 void openSettings()
 {
     const auto box = [](bool on) { return on ? Icon::SquareCheck : Icon::Square; };
@@ -929,6 +962,9 @@ void openSettings()
         action.icon = box(config.updateCheck);
     };
     actions.push_back(std::move(updates));
+    const char* language = languageName(App::get().config().language);
+    actions.push_back({Icon::Globe, tr("Language"), language ? language : tr("System (the console's language)"), true,
+                       false, chooseLanguage});
     scenes().emplace<ui::ActionSheet>(tr("Settings"), std::move(actions), color::kPrimary);
 }
 
