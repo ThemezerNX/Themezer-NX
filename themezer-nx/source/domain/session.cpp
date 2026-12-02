@@ -71,6 +71,7 @@ std::optional<Snapshot> parse(std::string_view text)
 
 std::optional<Crash> crashReport(std::string_view filename, std::string_view text)
 {
+    constexpr size_t kMaxDetail = 3500;
     // Atmosphere names reports with its local-system-clock timestamp and the runtime host program ID.
     const auto gap = filename.find('_');
     Crash crash;
@@ -81,7 +82,7 @@ std::optional<Crash> crashReport(std::string_view filename, std::string_view tex
     std::istringstream lines{std::string(text.substr(0, 64 * 1024))};
     std::string line;
     bool exception = false, crashedThread = false;
-    while (std::getline(lines, line) && crash.detail.size() < 3500)
+    while (std::getline(lines, line) && crash.detail.size() < kMaxDetail)
     {
         if (line == "Exception Info:")
             exception = true;
@@ -103,11 +104,19 @@ std::optional<Crash> crashReport(std::string_view filename, std::string_view tex
                            trimmed.starts_with("Fault Address:"))) ||
             (crashedThread && (trimmed.starts_with("PC:") || trimmed.starts_with("LR:") ||
                               trimmed.starts_with("SP:") || trimmed.starts_with("FAR:") ||
-                              trimmed.starts_with("pc:") || trimmed.starts_with("lr:") || trimmed.starts_with("sp:"))))
+                              trimmed.starts_with("pc:") || trimmed.starts_with("lr:") || trimmed.starts_with("sp:") ||
+                              // the stack trace: after a fatal error PC is the break and LR its handler, the throw
+                              // site only shows here; the trace's end is zeros
+                              (trimmed.starts_with("ReturnAddress[") &&
+                               trimmed.find_first_not_of("0 ", trimmed.find(':') + 1) != std::string_view::npos))))
         {
+            // formatted addresses retain Atmosphere's module offsets; what doesn't fit (the trace's last frames) goes
+            const std::string_view kept = trimmed.substr(0, 256);
+            if (crash.detail.size() + (crash.detail.empty() ? 0 : 1) + kept.size() > kMaxDetail)
+                continue;
             if (!crash.detail.empty())
                 crash.detail += '\n';
-            crash.detail.append(trimmed.substr(0, 256)); // formatted addresses retain Atmosphere's module offsets
+            crash.detail.append(kept);
         }
     }
     return crash;
