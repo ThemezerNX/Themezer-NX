@@ -5,7 +5,7 @@
   "{} items on the SD card have updates": [
     "{} елемент на SD-картці має оновлення",
     "{} елементи на SD-картці мають оновлення",
-    "{} елементів на SD-картці мають оновлення"
+    "{} елементів на SD-картці має оновлення"
   ],
   "Themezer-NX crashed": "Themezer-NX аварійно завершився",
   "Themezer-NX froze": "Themezer-NX завис",
@@ -49,7 +49,7 @@
   "{} themes didn't download": [
     "{} тема не завантажилася",
     "{} теми не завантажилися",
-    "{} тем не завантажилися"
+    "{} тем не завантажилося"
   ],
   "{} themes saved on the SD card": [
     "{} тему збережено на SD-картці",
@@ -71,7 +71,7 @@
   "{} items didn't update": [
     "{} елемент не оновився",
     "{} елементи не оновилися",
-    "{} елементів не оновилися"
+    "{} елементів не оновилося"
   ],
   "“{}” is updated": "«{}» оновлено",
   "{} items updated": [
@@ -301,7 +301,7 @@
   "{} downloads from Themezer-NX 3 have Themezer's names now": [
     "{} завантаження з Themezer-NX 3 тепер має назву як на Themezer",
     "{} завантаження з Themezer-NX 3 тепер мають назви як на Themezer",
-    "{} завантажень з Themezer-NX 3 тепер мають назви як на Themezer"
+    "{} завантажень з Themezer-NX 3 тепер має назви як на Themezer"
   ],
   "Not sent: development builds don't share errors": "Не надіслано: тестові збірки не надсилають помилки",
   "Error shared. Thanks!": "Помилку надіслано. Дякуємо!",

@@ -42,7 +42,7 @@
   "Downloading {}": "Pobieranie: {}",
   "Theme {} of {}: {}": "Motyw {} z {}: {}",
   "Cancelled after {} of {} themes": [
-    "Anulowano po {} z {} motywu",
+    "Anulowano po {} z {} motywów",
     "Anulowano po {} z {} motywów",
     "Anulowano po {} z {} motywów"
   ],
@@ -64,7 +64,7 @@
   ],
   "{} of {}: {}": "{} z {}: {}",
   "Cancelled after {} of {} items": [
-    "Anulowano po {} z {} elementu",
+    "Anulowano po {} z {} elementów",
     "Anulowano po {} z {} elementów",
     "Anulowano po {} z {} elementów"
   ],
@@ -225,9 +225,9 @@
     "{} pobrań"
   ],
   "{} saves": [
-    "{} zapisanie",
-    "{} zapisania",
-    "{} zapisań"
+    "{} zapis",
+    "{} zapisy",
+    "{} zapisów"
   ],
   "Updated {}": "Zaktualizowano {}",
   "A remote install, not on Themezer": "Instalacja zdalna, nie z Themezer",
