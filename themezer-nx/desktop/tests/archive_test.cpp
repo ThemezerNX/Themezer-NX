@@ -203,6 +203,7 @@ void zip(const char* path, const std::string& storedName, const Bytes& stored, c
 
 int main()
 {
+    using tz::archive::Failure;
     using tz::archive::readFile;
     constexpr size_t kMax = 1024 * 1024;
     const Bytes info = text(R"({"Version":17,"ThemeName":"Test","Author":"Me","Target":"home"})");
@@ -214,8 +215,10 @@ int main()
     assert(readFile(archive, "INFO.json", kMax) == info);
     assert(readFile(archive, "image.jpg", kMax) == image);
     assert(!readFile(archive, "layout.json", kMax));
+    assert(readFile(archive, "layout.json", kMax).error().kind == Failure::Missing);
 
     assert(!readFile(archive, "image.jpg", image.size() - 1));
+    assert(readFile(archive, "image.jpg", image.size() - 1).error().kind == Failure::Broken);
 
     // the same in Yaz0, which back-references make much smaller
     const Bytes packed = yaz0(archive);
@@ -231,6 +234,7 @@ int main()
     Bytes cut = packed;
     cut.resize(cut.size() / 2);
     assert(!readFile(cut, "image.jpg", kMax));
+    assert(readFile(cut, "image.jpg", kMax).error().kind == Failure::Broken);
     Bytes before = text("Yaz0");
     before.insert(before.end(), {0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0x00, 0x10, 0x05});
     assert(!readFile(before, "x", kMax));
@@ -241,6 +245,8 @@ int main()
     assert(readFile(std::string(path), "info.json", kMax) == info);
     assert(readFile(std::string(path), "IMAGE.JPG", kMax) == plain);
     assert(!readFile(std::string(path), "missing.png", kMax));
+    assert(readFile(std::string(path), "missing.png", kMax).error().kind == Failure::Missing);
+    assert(readFile(std::string(path), "missing.png", kMax).error().lasting());
     assert(!readFile(std::string(path), "IMAGE.JPG", plain.size() - 1));
 
     // a central directory said to be where adding its offset and size wraps round to 0 isn't read
@@ -252,8 +258,8 @@ int main()
     assert(!readFile(std::string(path), "info.json", kMax));
     std::remove(path);
 
-    assert(readFile(text("SARC"), "x", kMax).error().find("bad SARC header") != std::string::npos);
-    assert(readFile(text("Yaz0"), "x", kMax).error().find("bad Yaz0 header") != std::string::npos);
+    assert(readFile(text("SARC"), "x", kMax).error().message.find("bad SARC header") != std::string::npos);
+    assert(readFile(text("Yaz0"), "x", kMax).error().message.find("bad Yaz0 header") != std::string::npos);
     const auto write = [path](const Bytes& bytes) {
         FILE* file = std::fopen(path, "wb");
         assert(file);
@@ -262,15 +268,22 @@ int main()
     };
     write(text("PK incomplete"));
     auto broken = readFile(std::string(path), "info.json", kMax);
-    assert(!broken && broken.error().find("13 bytes starting 504B2069") != std::string::npos);
+    assert(!broken && broken.error().message.find("13 bytes starting 504B2069") != std::string::npos);
+    assert(broken.error().kind == Failure::Broken && broken.error().lasting());
+    // shorter than its magic: broken for good; not there to open: perhaps the card's read failing, tried again later
+    write(text("PK"));
+    broken = readFile(std::string(path), "info.json", kMax);
+    assert(!broken && broken.error().kind == Failure::Broken);
+    broken = readFile(std::string("/tmp/themezer-archive-test-none.zip"), "info.json", kMax);
+    assert(!broken && broken.error().kind == Failure::Unreadable && !broken.error().lasting());
     zip(path, "info.json", info, "image.jpg", plain);
     file = std::fopen(path, "r+b");
     std::fseek(file, 2, SEEK_SET);
     std::fputc(255, file);
     std::fclose(file);
     broken = readFile(std::string(path), "info.json", kMax);
-    assert(!broken && broken.error().find("no local header at 0") != std::string::npos);
-    assert(broken.error().find("504BFF04") != std::string::npos);
+    assert(!broken && broken.error().message.find("no local header at 0") != std::string::npos);
+    assert(broken.error().message.find("504BFF04") != std::string::npos);
     zip(path, "info.json", info, "image.jpg", plain);
     file = std::fopen(path, "r+b");
     std::fseek(file, 0, SEEK_END);
@@ -289,7 +302,7 @@ int main()
     }
     write(bytes);
     broken = readFile(std::string(path), "info.json", kMax);
-    assert(!broken && broken.error().find("unknown zip compression method 99") != std::string::npos);
+    assert(!broken && broken.error().message.find("unknown zip compression method 99") != std::string::npos);
     std::remove(path);
 
     std::printf("archive: all good\n");

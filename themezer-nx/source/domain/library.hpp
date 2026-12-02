@@ -55,7 +55,7 @@ std::optional<int64_t> builtAt(const std::string& path);
 // cover, exactly maxWidth by maxWidth * 9 / 16, cut at the middle as a 16:9 box shows it: every picture of a size
 // then reuses the same textures (gfx/texture's spares) instead of making ones of its own size. Any thread. nullptr
 // when there's none; none is then set when the file has no picture to show at all (not a theme archive, none in it),
-// as opposed to one that didn't decode, perhaps for want of memory.
+// as opposed to one that couldn't be read or didn't decode, perhaps for want of memory.
 SDL_Surface* readPreview(const Entry& entry, int maxWidth, bool cover = false, bool* none = nullptr);
 // At the start, before the heap is in pieces: the pixels a covered preview is decoded into, kept for good.
 void reserveDecodePixels();

@@ -314,7 +314,7 @@ cJSON* parseInfo(const std::string& path, std::string* reason = nullptr)
     auto json = archive::readFile(path, "info.json", 1024 * 1024);
     if (!json)
     {
-        if (reason) *reason = path + ": " + json.error();
+        if (reason) *reason = path + ": " + json.error().message;
         return nullptr;
     }
     json->push_back('\0');
@@ -409,12 +409,18 @@ SDL_Surface* readPreview(const Entry& entry, int maxWidth, bool cover, bool* non
     {
         // Themezer's screenshot, else a JPEG background; the older DDS ones have no picture here
         auto jpeg = archive::readFile(entry.path, "preview.jpg", 8 * 1024 * 1024);
-        if (!jpeg)
-            jpeg = archive::readFile(entry.path, "image.jpg", 8 * 1024 * 1024);
+        bool lasting = true;
         if (!jpeg)
         {
+            lasting = jpeg.error().lasting();
+            jpeg = archive::readFile(entry.path, "image.jpg", 8 * 1024 * 1024);
+        }
+        if (!jpeg)
+        {
+            // no picture for good only when both answers will be the same next time: a failed read or zlib out of
+            // memory may not be
             if (none)
-                *none = true;
+                *none = lasting && jpeg.error().lasting();
             return nullptr;
         }
 #ifndef TZ_DESKTOP
