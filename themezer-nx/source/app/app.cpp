@@ -104,10 +104,16 @@ void App::updateStatus(float dt)
     });
 }
 
+bool App::canRestart() const
+{
+    return selfFromArgs_ && envHasNextLoad() && access(selfPath_.c_str(), F_OK) == 0;
+}
+
 int App::run(const char* self)
 {
     // hbmenu and nxlink start it as "sdmc:/switch/themezer-nx.nro"; hbmenu's own place for it otherwise
-    selfPath_ = self && std::strncmp(self, "sdmc:/", 6) == 0 ? std::string(self + 5) : "/switch/themezer-nx.nro";
+    selfFromArgs_ = self && std::strncmp(self, "sdmc:/", 6) == 0;
+    selfPath_ = selfFromArgs_ ? std::string(self + 5) : "/switch/themezer-nx.nro";
     romfsInit();
     socketInitializeDefault();
     const int nxlink = nxlinkStdio();

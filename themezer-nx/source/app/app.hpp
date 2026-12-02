@@ -50,7 +50,10 @@ public:
         updateStaged_ = true;
         restart_ = restart;
     }
-    // Closes and opens again, as a new language needs; only where the loader can start the next .nro (envHasNextLoad).
+    // Whether restart() can open the app again: the loader starts a next .nro, and the app's own path is known (from
+    // argv) and there: the loader aborts on a path it can't open.
+    bool canRestart() const;
+    // Closes and opens again, as a new language needs; only when canRestart().
     void restart()
     {
         restart_ = true;
@@ -69,7 +72,8 @@ private:
     bool quitting_ = false;
     bool installerCopied_ = false;
     std::string selfPath_; // without "sdmc:"
-    int systemLanguage_ = -1; // English until run() asks
+    int systemLanguage_ = -1;
+    bool selfFromArgs_ = false; // selfPath_ is where the loader started it, not the usual place // English until run() asks
     bool updateStaged_ = false;
     bool restart_ = false;
 };
