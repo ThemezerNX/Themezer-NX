@@ -142,7 +142,7 @@
   "Language": "Язык",
   "Music": "Музыка",
   "Sound effects": "Звуковые эффекты",
-  "Check SD card for updates": "Проверять обновления на SD-карте",
+  "Check for item updates": "Проверять обновления элементов",
   "Check for app updates": "Проверять обновления приложений",
   "Asks GitHub for new versions of Themezer-NX and NXThemes Installer at start": "При запуске спрашивает у GitHub о новых версиях Themezer-NX и NXThemes Installer",
   "System (the console's language)": "Системный (язык консоли)",

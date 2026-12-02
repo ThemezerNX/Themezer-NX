@@ -967,7 +967,7 @@ void openSettings()
     };
     actions.push_back(std::move(music));
     actions.push_back(std::move(sounds));
-    ui::Action updates{box(App::get().config().updateCheck), tr("Check SD card for updates")};
+    ui::Action updates{box(App::get().config().updateCheck), tr("Check for item updates")};
     updates.toggle = [box](ui::Action& action) {
         Config& config = App::get().config();
         config.updateCheck = !config.updateCheck;
