@@ -125,7 +125,18 @@ void BrowsePage::fetchMore()
     query.page = query_.page + 1;
     jobs::async<std::expected<themezer::Page, themezer::Error>>(
         jobs::Lane::Network, token_,
-        [query](const CancelToken& token) { return themezer::fetchPage(query, token); },
+        [query](const CancelToken& token) -> std::expected<themezer::Page, themezer::Error> {
+            // out of memory comes back as a failure, or fetching_ would stay set and the page spin for good
+            try
+            {
+                return themezer::fetchPage(query, token);
+            }
+            catch (const std::bad_alloc&)
+            {
+                return std::unexpected(themezer::trError("There isn't enough memory to finish this.",
+                                                         themezer::ErrorKind::OutOfMemory, "a page of items"));
+            }
+        },
         [this](std::expected<themezer::Page, themezer::Error> result) {
             fetching_ = false;
             if (!result)

@@ -87,12 +87,20 @@ void App::updateStatus(float dt)
     statusAge_ = 0;
     statusReading_ = true;
     jobs::run(jobs::Lane::Images, [] {
-        const Status status = readStatus();
-        jobs::post([status] {
-            App& app = App::get();
-            app.status_ = status;
-            app.statusReading_ = false;
-        });
+        try
+        {
+            const Status status = readStatus();
+            jobs::post([status] {
+                App& app = App::get();
+                app.status_ = status;
+                app.statusReading_ = false;
+            });
+        }
+        catch (const std::bad_alloc&)
+        {
+            jobs::post([] { App::get().statusReading_ = false; }); // read again next second
+            throw; // jobs logs it
+        }
     });
 }
 

@@ -199,66 +199,80 @@ void check(std::function<void(const std::expected<size_t, themezer::Error>&)> do
     }
 
     jobs::run(jobs::Lane::Images, [packs, files, token = current, done] {
-        const auto asked = outdated::queries(sweep(*packs, *files, token));
-        auto result = themezer::checkUpdates(asked, token);
-        std::unordered_map<std::string, std::string> mappedIds;
-        if (result)
+        try
         {
-            for (const themezer::Newer& newer : *result)
-                mappedIds.emplace(newer.asked, keyOf(newer.item));
-
-            // Resolve the IDs of any up-to-date themes in a pack we're updating, so its old files can be replaced
-            // in place. Version 1 asks for their current IDs irrespective of the local version.
-            std::vector<outdated::File> members;
-            for (const Folder& pack : *packs)
-            {
-                if (!mappedIds.contains(keyOf(themezer::Kind::Packs, pack.id)))
-                    continue;
-                for (const std::string& id : pack.themeIds)
-                {
-                    if (!mappedIds.contains(keyOf(themezer::Kind::Themes, id)))
-                        members.push_back({'T', id, 1});
-                }
-            }
-            auto themes = themezer::checkUpdates(outdated::queries(members), token);
-            if (!themes)
-                result = std::unexpected(themes.error());
-            else
-            {
-                for (const themezer::Newer& theme : *themes)
-                    mappedIds.emplace(theme.asked, keyOf(theme.item));
-            }
-        }
-        log::info("Item updates: %zu items on the SD card asked about, %zu newer", asked.size(),
-                    result ? result->size() : 0);
-        if (result)
-        {
-            for (const themezer::Newer& newer : *result)
-                log::info("Item updates: %s %s is newer, asked as %s", keyOf(newer.item).c_str(),
-                            newer.item.name.c_str(), newer.asked.c_str());
-        }
-        jobs::post([result = std::move(result), mappedIds = std::move(mappedIds), done] {
-            running = false;
+            const auto asked = outdated::queries(sweep(*packs, *files, token));
+            auto result = themezer::checkUpdates(asked, token);
+            std::unordered_map<std::string, std::string> mappedIds;
             if (result)
             {
-                items.clear();
-                indexes.clear();
-                resolvedKeys = std::move(mappedIds);
                 for (const themezer::Newer& newer : *result)
+                    mappedIds.emplace(newer.asked, keyOf(newer.item));
+
+                // Resolve the IDs of any up-to-date themes in a pack we're updating, so its old files can be replaced
+                // in place. Version 1 asks for their current IDs irrespective of the local version.
+                std::vector<outdated::File> members;
+                for (const Folder& pack : *packs)
                 {
-                    const std::string key = keyOf(newer.item);
-                    // asked as two IDs, an old one and its current one: listed once
-                    if (indexes.emplace(key, items.size()).second)
-                        items.push_back(newer.item);
+                    if (!mappedIds.contains(keyOf(themezer::Kind::Packs, pack.id)))
+                        continue;
+                    for (const std::string& id : pack.themeIds)
+                    {
+                        if (!mappedIds.contains(keyOf(themezer::Kind::Themes, id)))
+                            members.push_back({'T', id, 1});
+                    }
+                }
+                auto themes = themezer::checkUpdates(outdated::queries(members), token);
+                if (!themes)
+                    result = std::unexpected(themes.error());
+                else
+                {
+                    for (const themezer::Newer& theme : *themes)
+                        mappedIds.emplace(theme.asked, keyOf(theme.item));
                 }
             }
-            if (!done)
-                return;
+            log::info("Item updates: %zu items on the SD card asked about, %zu newer", asked.size(),
+                        result ? result->size() : 0);
             if (result)
-                done(items.size());
-            else
-                done(std::unexpected(result.error()));
-        });
+            {
+                for (const themezer::Newer& newer : *result)
+                    log::info("Item updates: %s %s is newer, asked as %s", keyOf(newer.item).c_str(),
+                                newer.item.name.c_str(), newer.asked.c_str());
+            }
+            jobs::post([result = std::move(result), mappedIds = std::move(mappedIds), done] {
+                running = false;
+                if (result)
+                {
+                    items.clear();
+                    indexes.clear();
+                    resolvedKeys = std::move(mappedIds);
+                    for (const themezer::Newer& newer : *result)
+                    {
+                        const std::string key = keyOf(newer.item);
+                        // asked as two IDs, an old one and its current one: listed once
+                        if (indexes.emplace(key, items.size()).second)
+                            items.push_back(newer.item);
+                    }
+                }
+                if (!done)
+                    return;
+                if (result)
+                    done(items.size());
+                else
+                    done(std::unexpected(result.error()));
+            });
+        }
+        catch (const std::bad_alloc&)
+        {
+            // not running any more, or every later check and update would wait for it
+            jobs::post([done] {
+                running = false;
+                if (done)
+                    done(std::unexpected(themezer::trError("There isn't enough memory to finish this.",
+                                                           themezer::ErrorKind::OutOfMemory, "checking for updates")));
+            });
+            throw; // jobs logs it
+        }
     });
 }
 

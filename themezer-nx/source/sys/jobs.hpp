@@ -35,7 +35,8 @@ void init();
 void exit();
 
 // A job that runs out of memory (std::bad_alloc) is dropped and logged: what it would have posted never comes, so a job
-// whose caller waits on it catches that itself (ui::ProgressOverlay, scenes::Images do).
+// whose caller waits on it catches that itself (ui::ProgressOverlay, scenes::Images, local::Library::rescan,
+// itemupdates::check, BrowsePage, App's status read do). Not migrate::run: its follow-up (the update check) is skipped.
 void run(Lane lane, std::function<void()> work);
 // From any thread: runs on the main thread, during the next frame.
 void post(std::function<void()> done);

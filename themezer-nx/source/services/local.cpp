@@ -48,7 +48,17 @@ void Library::rescan(std::function<void()> then)
     }
     scanning_ = true;
     jobs::run(jobs::Lane::Images, [] {
-        auto found = std::make_shared<std::vector<library::Entry>>(library::scan());
+        std::shared_ptr<std::vector<library::Entry>> found;
+        try
+        {
+            found = std::make_shared<std::vector<library::Entry>>(library::scan());
+        }
+        catch (const std::bad_alloc&)
+        {
+            // not scanning any more, so the next rescan (back on the SD card) tries again; what follows waits for it
+            jobs::post([] { Library::get().scanning_ = false; });
+            throw; // jobs logs it
+        }
         jobs::post([found] {
             Library& library = Library::get();
             // what was read of the entries already, kept for the ones still there and the same: a file put in place of
