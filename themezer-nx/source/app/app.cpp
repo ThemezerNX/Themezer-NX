@@ -162,16 +162,19 @@ int App::run(const char* self)
     applyConfig();
     net::init();
     jobs::init();
-    // drop a staged update left by an unclean exit, then check for newer releases
+    // drop a staged update left by an unclean exit, then check for newer releases unless the settings say not to
     unlink(updatePath().c_str());
     unlink((updatePath() + ".part").c_str());
-    updates::check([] {
-        const updates::Release* app = updates::available(updates::Program::App);
-        const updates::Release* installer = updates::available(updates::Program::Installer);
-        ui::toast(app && installer ? tr("2 updates available")
-                  : app            ? trf("Update available: Themezer-NX {}", app->version)
-                                   : trf("Update available: NXThemes Installer {}", installer->version));
-    });
+    if (config_.appUpdateCheck)
+    {
+        updates::check([] {
+            const updates::Release* app = updates::available(updates::Program::App);
+            const updates::Release* installer = updates::available(updates::Program::Installer);
+            ui::toast(app && installer ? tr("2 updates available")
+                      : app            ? trf("Update available: Themezer-NX {}", app->version)
+                                       : trf("Update available: NXThemes Installer {}", installer->version));
+        });
+    }
 
     ui::InputReader reader;
     reader.init();

@@ -12,6 +12,9 @@ struct Config
 {
     bool music = true;
     bool sfx = true;
+    // The start-up check for newer releases of Themezer-NX and NXThemes Installer: it asks GitHub. A missing NXThemes
+    // Installer is offered as a download either way.
+    bool appUpdateCheck = true;
     // The start-up check of the SD card's items for updates: it sends their IDs and versions to Themezer.
     bool updateCheck = true;
     // The language the app shows, by its code ("de", "zh-Hans"; core/strings' kLanguages), or empty for the console's.

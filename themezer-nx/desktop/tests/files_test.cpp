@@ -328,13 +328,15 @@ void testConfig()
     put(path, R"({"music": false, "sfx": true, "updateCheck": true, "migrations": {"v3-names": true}})");
     Config old;
     old.load();
-    assert(!old.music && old.language.empty() && old.migrations.contains("v3-names"));
+    assert(!old.music && old.language.empty() && old.migrations.contains("v3-names") && old.appUpdateCheck);
 
     old.language = "zh-Hans";
+    old.appUpdateCheck = false;
     old.save();
     Config chosen;
     chosen.load();
     assert(chosen.language == "zh-Hans" && !chosen.music && chosen.migrations.contains("v3-names"));
+    assert(!chosen.appUpdateCheck && chosen.updateCheck);
 
     put(path, R"({"language": "xx-Future"})");
     Config unknown;
@@ -349,7 +351,7 @@ void testConfig()
     assert(wrong.language.empty());
     wrong.save();
     assert(get(path).find("language") == std::string::npos);
-    std::puts("settings: an old file, a language, an unknown one kept, and a wrong one dropped passed");
+    std::puts("settings: an old file, the app update check, a language, an unknown one kept, and a wrong one dropped passed");
 }
 
 } // namespace

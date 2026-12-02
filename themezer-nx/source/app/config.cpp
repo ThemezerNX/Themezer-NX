@@ -42,6 +42,8 @@ void Config::load()
         sfx = cJSON_IsTrue(item);
     if (const cJSON* item = cJSON_GetObjectItem(root, "updateCheck"); cJSON_IsBool(item))
         updateCheck = cJSON_IsTrue(item);
+    if (const cJSON* item = cJSON_GetObjectItem(root, "appUpdateCheck"); cJSON_IsBool(item))
+        appUpdateCheck = cJSON_IsTrue(item);
     if (const cJSON* item = cJSON_GetObjectItem(root, "language"); cJSON_IsString(item))
         language = item->valuestring;
     const cJSON* done = nullptr;
@@ -59,6 +61,7 @@ void Config::save() const
     cJSON_AddBoolToObject(root, "music", music);
     cJSON_AddBoolToObject(root, "sfx", sfx);
     cJSON_AddBoolToObject(root, "updateCheck", updateCheck);
+    cJSON_AddBoolToObject(root, "appUpdateCheck", appUpdateCheck);
     if (!language.empty())
         cJSON_AddStringToObject(root, "language", language.c_str());
     cJSON* done = cJSON_AddObjectToObject(root, "migrations");
