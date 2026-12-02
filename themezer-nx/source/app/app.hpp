@@ -72,8 +72,8 @@ private:
     bool quitting_ = false;
     bool installerCopied_ = false;
     std::string selfPath_; // without "sdmc:"
-    int systemLanguage_ = -1;
-    bool selfFromArgs_ = false; // selfPath_ is where the loader started it, not the usual place // English until run() asks
+    int systemLanguage_ = -1; // English until run() asks
+    bool selfFromArgs_ = false; // selfPath_ is where the loader started it, not the usual place
     bool updateStaged_ = false;
     bool restart_ = false;
 };
