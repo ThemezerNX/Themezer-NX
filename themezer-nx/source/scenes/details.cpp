@@ -58,6 +58,9 @@ float drawFacts(const themezer::Item& item, float x, float y, float width, Accen
             *packRow = y;
         fact(Icon::Pack, trf("From the pack {}", item.packName), true);
     }
+    // as the SD card's details have it; a theme without one of the catalog's layouts brings its own
+    if (item.kind == Kind::Themes && !item.remote)
+        fact(Icon::LayoutGrid, item.layout.empty() ? tr("Manual layout") : trf("Layout: {}", item.layout));
     fact(Icon::Hash, trf("ID {}", item.id));
     return y;
 }

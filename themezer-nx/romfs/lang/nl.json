@@ -176,6 +176,7 @@
     "{} splash",
     "{} splashes"
   ],
+  "There isn't enough memory to finish this.": "Niet genoeg geheugen om dit af te maken.",
   "Search Themezer": "Themezer doorzoeken",
   "Sort by": "Sorteren op",
   "Every part": "Alle delen",
@@ -208,6 +209,8 @@
   "A remote install, not on Themezer": "Een installatie op afstand, niet op Themezer",
   "Added {}": "Toegevoegd op {}",
   "From the pack {}": "Uit het pakket {}",
+  "Manual layout": "Handmatige indeling",
+  "Layout: {}": "Indeling: {}",
   "ID {}": "ID {}",
   "View": "Bekijken",
   "Options": "Opties",
@@ -254,7 +257,6 @@
   "The splashes you download from Themezer show here, with any others in /Themes.": "De splashes die je van Themezer downloadt verschijnen hier, samen met andere in /Themes.",
   "The themes you download from Themezer show here, with any others in /Themes.": "De thema's die je van Themezer downloadt verschijnen hier, samen met andere in /Themes.",
   "Show on Themezer": "Tonen op Themezer",
-  "Layout: {}": "Indeling: {}",
   "Install All": "Alles installeren",
   "Delete pack": "Pakket verwijderen",
   "Install & Save All": "Alles installeren en opslaan",
@@ -302,7 +304,6 @@
   "The SD card is full.": "De SD-kaart is vol.",
   "Couldn't access the file on the SD card.": "Kon het bestand op de SD-kaart niet openen.",
   "{} of {} MB": "{} van {} MB",
-  "There isn't enough memory to finish this.": "Niet genoeg geheugen om dit af te maken.",
   "Cancelling…": "Annuleren…",
   "Cancel": "Annuleren"
 }

@@ -161,6 +161,7 @@
   "{} splashes": [
     "{} 个启动图"
   ],
+  "There isn't enough memory to finish this.": "内存不足，无法完成此操作。",
   "Search Themezer": "搜索 Themezer",
   "Sort by": "排序方式",
   "Every part": "所有部分",
@@ -191,6 +192,8 @@
   "A remote install, not on Themezer": "远程安装，不在 Themezer 上",
   "Added {}": "添加于 {}",
   "From the pack {}": "来自主题包 {}",
+  "Manual layout": "手动布局",
+  "Layout: {}": "布局：{}",
   "ID {}": "ID {}",
   "View": "查看",
   "Options": "选项",
@@ -235,7 +238,6 @@
   "The splashes you download from Themezer show here, with any others in /Themes.": "从 Themezer 下载的启动图会显示在这里，还有 /Themes 中的其他启动图。",
   "The themes you download from Themezer show here, with any others in /Themes.": "从 Themezer 下载的主题会显示在这里，还有 /Themes 中的其他主题。",
   "Show on Themezer": "在 Themezer 上查看",
-  "Layout: {}": "布局：{}",
   "Install All": "全部安装",
   "Delete pack": "删除主题包",
   "Install & Save All": "全部安装并保存",
@@ -280,7 +282,6 @@
   "The SD card is full.": "SD卡已满。",
   "Couldn't access the file on the SD card.": "无法访问SD卡上的文件。",
   "{} of {} MB": "{} / {} MB",
-  "There isn't enough memory to finish this.": "内存不足，无法完成此操作。",
   "Cancelling…": "正在取消…",
   "Cancel": "取消"
 }

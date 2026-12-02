@@ -161,6 +161,7 @@
   "{} splashes": [
     "스플래시 {}개"
   ],
+  "There isn't enough memory to finish this.": "이 작업을 마칠 메모리가 부족해요.",
   "Search Themezer": "Themezer 검색",
   "Sort by": "정렬 기준",
   "Every part": "모든 부분",
@@ -191,6 +192,8 @@
   "A remote install, not on Themezer": "원격 설치, Themezer에 없음",
   "Added {}": "추가 {}",
   "From the pack {}": "팩: {}",
+  "Manual layout": "수동 레이아웃",
+  "Layout: {}": "레이아웃: {}",
   "ID {}": "ID {}",
   "View": "보기",
   "Options": "옵션",
@@ -235,7 +238,6 @@
   "The splashes you download from Themezer show here, with any others in /Themes.": "Themezer에서 다운로드한 스플래시가 /Themes의 다른 것과 함께 여기 표시돼요.",
   "The themes you download from Themezer show here, with any others in /Themes.": "Themezer에서 다운로드한 테마가 /Themes의 다른 것과 함께 여기 표시돼요.",
   "Show on Themezer": "Themezer에서 보기",
-  "Layout: {}": "레이아웃: {}",
   "Install All": "모두 설치",
   "Delete pack": "팩 삭제",
   "Install & Save All": "모두 설치 + 저장",
@@ -280,7 +282,6 @@
   "The SD card is full.": "SD 카드가 꽉 찼어요.",
   "Couldn't access the file on the SD card.": "SD 카드의 파일에 접근할 수 없어요.",
   "{} of {} MB": "{} / {} MB",
-  "There isn't enough memory to finish this.": "이 작업을 마칠 메모리가 부족해요.",
   "Cancelling…": "취소 중…",
   "Cancel": "취소"
 }

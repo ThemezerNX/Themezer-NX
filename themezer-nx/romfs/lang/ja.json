@@ -161,6 +161,7 @@
   "{} splashes": [
     "{}スプラッシュ"
   ],
+  "There isn't enough memory to finish this.": "これを終えるためのメモリが足りません。",
   "Search Themezer": "Themezerを検索",
   "Sort by": "並び替え",
   "Every part": "すべての部分",
@@ -191,6 +192,8 @@
   "A remote install, not on Themezer": "リモートインストール（Themezer外）",
   "Added {}": "追加日 {}",
   "From the pack {}": "パック：{}",
+  "Manual layout": "手動レイアウト",
+  "Layout: {}": "レイアウト：{}",
   "ID {}": "ID {}",
   "View": "見る",
   "Options": "オプション",
@@ -235,7 +238,6 @@
   "The splashes you download from Themezer show here, with any others in /Themes.": "Themezerからダウンロードしたスプラッシュが、/Themesにあるほかのものと一緒にここに表示されます。",
   "The themes you download from Themezer show here, with any others in /Themes.": "Themezerからダウンロードしたテーマが、/Themesにあるほかのものと一緒にここに表示されます。",
   "Show on Themezer": "Themezerで見る",
-  "Layout: {}": "レイアウト：{}",
   "Install All": "すべてインストール",
   "Delete pack": "パックを削除",
   "Install & Save All": "すべてインストールして保存",
@@ -280,7 +282,6 @@
   "The SD card is full.": "SDカードがいっぱいです。",
   "Couldn't access the file on the SD card.": "SDカードのファイルにアクセスできませんでした。",
   "{} of {} MB": "{} / {} MB",
-  "There isn't enough memory to finish this.": "これを終えるためのメモリが足りません。",
   "Cancelling…": "キャンセル中…",
   "Cancel": "キャンセル"
 }

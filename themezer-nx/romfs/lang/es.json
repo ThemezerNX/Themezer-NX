@@ -176,6 +176,7 @@
     "{} splash",
     "{} splashes"
   ],
+  "There isn't enough memory to finish this.": "No hay memoria suficiente para terminar esto.",
   "Search Themezer": "Buscar en Themezer",
   "Sort by": "Ordenar por",
   "Every part": "Todas las partes",
@@ -208,6 +209,8 @@
   "A remote install, not on Themezer": "Una instalación remota, no está en Themezer",
   "Added {}": "Añadido el {}",
   "From the pack {}": "Del pack {}",
+  "Manual layout": "Diseño manual",
+  "Layout: {}": "Diseño: {}",
   "ID {}": "ID {}",
   "View": "Ver",
   "Options": "Opciones",
@@ -254,7 +257,6 @@
   "The splashes you download from Themezer show here, with any others in /Themes.": "Los splashes que descargas de Themezer aparecen aquí, con los demás de /Themes.",
   "The themes you download from Themezer show here, with any others in /Themes.": "Los temas que descargas de Themezer aparecen aquí, con los demás de /Themes.",
   "Show on Themezer": "Ver en Themezer",
-  "Layout: {}": "Diseño: {}",
   "Install All": "Instalar todos",
   "Delete pack": "Borrar pack",
   "Install & Save All": "Instalar y guardar todos",
@@ -302,7 +304,6 @@
   "The SD card is full.": "La tarjeta SD está llena.",
   "Couldn't access the file on the SD card.": "No se pudo acceder al archivo de la tarjeta SD.",
   "{} of {} MB": "{} de {} MB",
-  "There isn't enough memory to finish this.": "No hay memoria suficiente para terminar esto.",
   "Cancelling…": "Cancelando…",
   "Cancel": "Cancelar"
 }

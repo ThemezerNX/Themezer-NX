@@ -191,6 +191,7 @@
     "{} заставки",
     "{} заставок"
   ],
+  "There isn't enough memory to finish this.": "Недостаточно памяти, чтобы завершить это.",
   "Search Themezer": "Поиск на Themezer",
   "Sort by": "Сортировать по",
   "Every part": "Все части",
@@ -225,6 +226,8 @@
   "A remote install, not on Themezer": "Удалённая установка, не на Themezer",
   "Added {}": "Добавлено {}",
   "From the pack {}": "Из набора {}",
+  "Manual layout": "Ручной макет",
+  "Layout: {}": "Макет: {}",
   "ID {}": "ID {}",
   "View": "Смотреть",
   "Options": "Опции",
@@ -273,7 +276,6 @@
   "The splashes you download from Themezer show here, with any others in /Themes.": "Здесь появятся заставки, скачанные с Themezer, и другие из /Themes.",
   "The themes you download from Themezer show here, with any others in /Themes.": "Здесь появятся темы, скачанные с Themezer, и другие из /Themes.",
   "Show on Themezer": "Показать на Themezer",
-  "Layout: {}": "Макет: {}",
   "Install All": "Установить все",
   "Delete pack": "Удалить набор",
   "Install & Save All": "Установить и сохранить все",
@@ -324,7 +326,6 @@
   "The SD card is full.": "SD-карта заполнена.",
   "Couldn't access the file on the SD card.": "Нет доступа к файлу на SD-карте.",
   "{} of {} MB": "{} из {} МБ",
-  "There isn't enough memory to finish this.": "Недостаточно памяти, чтобы завершить это.",
   "Cancelling…": "Отмена…",
   "Cancel": "Отмена"
 }
