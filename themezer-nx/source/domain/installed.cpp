@@ -1,5 +1,6 @@
 #include "domain/installed.hpp"
 
+#include "services/updates.hpp"
 #include "sys/files.hpp"
 #include "sys/log.hpp"
 #include <cstring>
@@ -97,6 +98,7 @@ void load()
 {
     records = {};
     pending = {};
+    updates::recover(kRecord);
     FILE* file = std::fopen(kRecord, "rb");
     if (!file)
         return;

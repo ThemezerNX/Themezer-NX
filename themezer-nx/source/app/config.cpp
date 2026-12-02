@@ -1,6 +1,7 @@
 #include "app/config.hpp"
 #include "sys/log.hpp"
 #include "sys/files.hpp"
+#include "services/updates.hpp"
 
 #include "libs/cJSON.h"
 
@@ -17,6 +18,7 @@ constexpr const char* kPath = "/Themes/ThemezerNX/settings.json";
 
 void Config::load()
 {
+    updates::recover(kPath);
     FILE* file = std::fopen(kPath, "rb");
     if (!file)
     {

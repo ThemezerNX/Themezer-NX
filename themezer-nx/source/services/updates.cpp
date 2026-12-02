@@ -118,12 +118,22 @@ void done(Program program)
     releases[static_cast<size_t>(program)].reset();
 }
 
+void recover(const std::string& path)
+{
+    const std::string old = path + ".old";
+    if (access(path.c_str(), F_OK) != 0 && access(old.c_str(), F_OK) == 0 && rename(old.c_str(), path.c_str()) == 0)
+        log::warn("Brought back %s from its .old", path.c_str());
+}
+
 std::expected<void, themezer::Error> replace(const std::string& staged, const std::string& path)
 {
     // the old one aside first, to come back when the new one can't go in: FAT can't rename over a file
     const std::string old = path + ".old";
-    unlink(old.c_str());
+    recover(path); // a power cut between the renames left only the .old
     const bool hadOld = access(path.c_str(), F_OK) == 0;
+    // with path missing, the .old is the last copy: never unlinked before the new one is in
+    if (hadOld)
+        unlink(old.c_str());
     if (hadOld && rename(path.c_str(), old.c_str()) != 0)
     {
         auto error = themezer::storageError(path);
