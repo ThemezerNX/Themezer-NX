@@ -1,6 +1,8 @@
 #include "ui/overlays.hpp"
 
+#include "core/motion.hpp"
 #include "core/strings.hpp"
+#include "gfx/renderer.hpp"
 #include "gfx/text.hpp"
 #include "sys/audio.hpp"
 
@@ -22,7 +24,10 @@ constexpr float kSheetPadding = 12;
 constexpr float kSheetHeader = 72;
 constexpr float kSheetFooter = 56;
 constexpr int kSheetMaxRows = 10;
-constexpr float kSheetScrollbar = 6; // as a grid's (grid_view.cpp)
+// as a grid scrolls (grid_view.cpp): its scrollbar, how fast the list follows the selection, and a fling's friction
+constexpr float kSheetScrollbar = 6;
+constexpr float kSheetFollow = 14.0f;
+constexpr float kSheetFriction = 3.0f;
 constexpr float kButtonHeight = 56;
 
 // How much of a download is in: "1.2 of 3.4 MB", or "1.2 MB" while its size isn't known; nothing before it starts.
@@ -130,18 +135,32 @@ void ActionSheet::update(Input& input, float dt)
         step(-1);
     else if (input.repeated(key::kDown))
         step(1);
-    // a drag scrolls a list longer than the sheet a row at a time, the selection staying in view
-    drag_ = input.dragging ? drag_ - input.dy : 0;
-    if (const int rows = static_cast<int>(drag_ / kSheetRow); rows != 0 && count > visibleRows())
+    // a list longer than the sheet scrolls by pixels: after the selection, or 1:1 under a finger, then a fling
+    const float view = kSheetRow * static_cast<float>(visibleRows());
+    const float most = std::max(0.0f, kSheetRow * static_cast<float>(count) - view);
+    if (scrolling_ && input.touchEnded)
     {
-        drag_ -= static_cast<float>(rows) * kSheetRow;
-        first_ = std::clamp(first_ + rows, 0, count - visibleRows());
-        // the nearest row in view that can be taken: A does nothing on one that can't
-        const int last = first_ + visibleRows() - 1;
-        const int edge = std::clamp(selected_, first_, last);
-        for (int d = 0; d <= last - first_; ++d)
+        scrolling_ = false;
+        velocity_ = -input.velocityY;
+    }
+    else if (input.dragging && most > 0)
+    {
+        scrolling_ = true;
+        scroll_ = std::clamp(scroll_ - input.dy, 0.0f, most);
+        velocity_ = 0;
+    }
+    if (scrolling_ || velocity_ != 0)
+    {
+        if (!scrolling_)
+            motion::coast(scroll_, velocity_, 0, most, kSheetFriction, dt);
+        target_ = scroll_;
+        // the nearest row fully in view that can be taken: A does nothing on one that can't
+        const int first = static_cast<int>(std::ceil(scroll_ / kSheetRow - 0.01f));
+        const int last = std::min(count, static_cast<int>((scroll_ + view) / kSheetRow + 0.01f)) - 1;
+        const int edge = std::clamp(selected_, first, std::max(first, last));
+        for (int d = 0; d <= last - first; ++d)
         {
-            if (edge - d >= first_ && actions_[edge - d].enabled)
+            if (edge - d >= first && actions_[edge - d].enabled)
             {
                 selected_ = edge - d;
                 break;
@@ -153,9 +172,20 @@ void ActionSheet::update(Input& input, float dt)
             }
         }
     }
-    first_ = std::clamp(first_, selected_ - visibleRows() + 1, selected_);
+    else
+    {
+        // the selected row fully in view
+        const float rowTop = kSheetRow * static_cast<float>(selected_);
+        target_ = std::clamp(std::clamp(target_, rowTop + kSheetRow - view, rowTop), 0.0f, most);
+        scroll_ += (target_ - scroll_) * std::min(1.0f, dt * kSheetFollow);
+        if (std::fabs(target_ - scroll_) < 0.3f)
+            scroll_ = target_;
+    }
     if (highlight_ < 0)
+    {
+        scroll_ = target_; // opens on the selection, without a glide
         highlight_ = static_cast<float>(selected_);
+    }
     highlight_ += (static_cast<float>(selected_) - highlight_) * std::min(1.0f, dt * 24);
 
     auto choose = [&](int index) {
@@ -180,7 +210,9 @@ void ActionSheet::update(Input& input, float dt)
     };
 
     const float rowsTop = panelTop() + kSheetHeader;
-    const auto rowAt = [&](float y) { return y < rowsTop ? -1 : first_ + static_cast<int>((y - rowsTop) / kSheetRow); };
+    const auto rowAt = [&](float y) {
+        return y < rowsTop || y >= rowsTop + view ? -1 : static_cast<int>((y - rowsTop + scroll_) / kSheetRow);
+    };
     const float left = (metric::kWidth - kSheetWidth) / 2;
     const bool inPanel = input.x >= left && input.x < left + kSheetWidth;
     press_.update(input.touching && !input.dragging && inPanel && rowAt(input.startY) == selected_ &&
@@ -212,7 +244,7 @@ void ActionSheet::update(Input& input, float dt)
         {
             cancel();
         }
-        else if (const int row = rowAt(input.y); row >= first_ && row < first_ + visibleRows())
+        else if (const int row = rowAt(input.y); row >= 0 && row < count)
         {
             if (actions_[row].enabled)
             {
@@ -236,18 +268,19 @@ void ActionSheet::draw()
     drawText(title_, left + 32, textTop(top + kSheetHeader / 2 + 4, metric::kTextLarge), metric::kTextLarge,
              color::kText, Align::Left, kSheetWidth - 64);
 
-    float y = top + kSheetHeader;
+    const float rowsTop = top + kSheetHeader;
+    const float view = kSheetRow * static_cast<float>(visibleRows());
     const bool down = press_.down();
+    // rows partly scrolled out are cut at the panel's rows, as a grid's cards are
+    pushClip(left, rowsTop, kSheetWidth, view);
     if (highlight_ >= 0)
+        drawKey(left + 12, std::round(rowsTop + highlight_ * kSheetRow - scroll_) + 4, kSheetWidth - 24,
+                kSheetRow - 8 - kKeyLip, color::kSurfaceHigh, down, metric::kRadius);
+    const int first = std::max(0, static_cast<int>(scroll_ / kSheetRow));
+    const int last = std::min(count - 1, static_cast<int>((scroll_ + view) / kSheetRow));
+    for (int i = first; i <= last; ++i)
     {
-        const float row = std::clamp(highlight_, static_cast<float>(first_),
-                                     static_cast<float>(first_ + visibleRows() - 1)) -
-                          static_cast<float>(first_);
-        drawKey(left + 12, std::round(y + row * kSheetRow) + 4, kSheetWidth - 24, kSheetRow - 8 - kKeyLip,
-                color::kSurfaceHigh, down, metric::kRadius);
-    }
-    for (int i = first_; i < first_ + visibleRows(); ++i)
-    {
+        const float y = std::round(rowsTop + kSheetRow * static_cast<float>(i) - scroll_);
         const Action& action = actions_[static_cast<size_t>(i)];
         const bool selected = i == selected_;
         const float middle = y + (kSheetRow - kKeyLip) / 2 + (selected && down ? kKeyLip : 0);
@@ -264,14 +297,14 @@ void ActionSheet::draw()
         }
         drawText(action.label, left + 88, textTop(middle, metric::kTextNormal), metric::kTextNormal, textColor,
                  Align::Left, labelRight - left - 88);
-        y += kSheetRow;
     }
+    popClip();
     if (scrolls)
     {
-        const float track = kSheetRow * static_cast<float>(visibleRows());
+        const float track = view;
         const float bar = std::max(48.0f, track * static_cast<float>(visibleRows()) / static_cast<float>(count));
-        const float at = static_cast<float>(first_) / static_cast<float>(count - visibleRows());
-        roundedRect(left + kSheetWidth - kSheetScrollbar - 4, top + kSheetHeader + (track - bar) * at, kSheetScrollbar,
+        const float at = std::clamp(scroll_ / (kSheetRow * static_cast<float>(count) - view), 0.0f, 1.0f);
+        roundedRect(left + kSheetWidth - kSheetScrollbar - 4, rowsTop + (track - bar) * at, kSheetScrollbar,
                     bar, kSheetScrollbar / 2, rgba(255, 255, 255, 60));
     }
     if (hasDetails() && selected_ >= 0 && selected_ < static_cast<int>(actions_.size()))

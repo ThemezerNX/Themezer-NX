@@ -53,8 +53,11 @@ private:
     std::vector<Action> actions_;
     gfx::Color accent_;
     int selected_ = 0;
-    int first_ = 0;
-    float drag_ = 0; // a drag's pixels not yet scrolled
+    // the list's scroll in pixels, where it glides to, a fling's speed, and whether a finger scrolled it
+    float scroll_ = 0;
+    float target_ = 0;
+    float velocity_ = 0;
+    bool scrolling_ = false;
     float highlight_ = -1;
     KeyPress press_;
     float appear_ = 0;
