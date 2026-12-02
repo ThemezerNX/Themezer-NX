@@ -136,7 +136,22 @@ void ActionSheet::update(Input& input, float dt)
     {
         drag_ -= static_cast<float>(rows) * kSheetRow;
         first_ = std::clamp(first_ + rows, 0, count - visibleRows());
-        selected_ = std::clamp(selected_, first_, first_ + visibleRows() - 1);
+        // the nearest row in view that can be taken: A does nothing on one that can't
+        const int last = first_ + visibleRows() - 1;
+        const int edge = std::clamp(selected_, first_, last);
+        for (int d = 0; d <= last - first_; ++d)
+        {
+            if (edge - d >= first_ && actions_[edge - d].enabled)
+            {
+                selected_ = edge - d;
+                break;
+            }
+            if (edge + d <= last && actions_[edge + d].enabled)
+            {
+                selected_ = edge + d;
+                break;
+            }
+        }
     }
     first_ = std::clamp(first_, selected_ - visibleRows() + 1, selected_);
     if (highlight_ < 0)
