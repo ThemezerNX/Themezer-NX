@@ -46,7 +46,7 @@ STRINGS := ../source/core/strings.cpp ../source/core/plural.cpp build/tests/cJSO
 
 test: build/tests/archive_test build/tests/thumbhash_test build/tests/version_test build/tests/names_test \
       build/tests/outdated_test build/tests/report_test build/tests/certificates_test build/tests/session_test \
-      build/tests/updates_test build/tests/autopilot_test build/tests/strings_test
+      build/tests/updates_test build/tests/autopilot_test build/tests/strings_test build/tests/files_test
 	./build/tests/archive_test
 	./build/tests/thumbhash_test
 	./build/tests/version_test
@@ -58,6 +58,7 @@ test: build/tests/archive_test build/tests/thumbhash_test build/tests/version_te
 	./build/tests/updates_test
 	./build/tests/autopilot_test
 	./build/tests/strings_test
+	./build/tests/files_test
 	python3 ../../tools/i18n.py check
 
 build/tests/cJSON.o: ../source/libs/cJSON.c
@@ -111,3 +112,11 @@ build/tests/updates_test: tests/updates_test.cpp ../source/services/item_updates
 build/tests/autopilot_test: tests/autopilot_test.cpp ../source/domain/autopilot_script.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) -std=c++23 -g -O1 $(TEST_SANITIZE) -Iinclude -I../source -DTZ_DEVTOOLS $^ -o $@
+
+# replace, files::write, installs and the installed record, on an SD card in a folder of the test's (sd.h)
+build/tests/files_test: tests/files_test.cpp ../source/services/updates.cpp ../source/sys/files.cpp \
+                        ../source/domain/installs.cpp ../source/domain/installed.cpp ../source/domain/names.cpp \
+                        ../source/domain/outdated.cpp ../source/core/version.cpp $(STRINGS)
+	@mkdir -p $(dir $@)
+	$(CXX) -std=c++23 -g -O1 $(TEST_SANITIZE) -Iinclude -I../source $(SDL_CFLAGS) -DTZ_DESKTOP -DAPP_VERSION=\"4.0.0-dev+test\" \
+	    -include tests/sd.h $^ -o $@ -lz

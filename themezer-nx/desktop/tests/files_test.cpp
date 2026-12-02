@@ -1,0 +1,316 @@
+// make -C desktop test: the SD card's riskiest file steps. updates::replace and its recovery after a power cut,
+// files::write, what NXThemes Installer is handed (installs), and the installed record's pending, record and dropped
+// steps (installed::refresh). The SD card is a folder under /tmp (sd.h); the network and the workers are faked.
+
+#include "domain/installed.hpp"
+#include "domain/installs.hpp"
+#include "services/updates.hpp"
+#include "sys/files.hpp"
+#include "sys/jobs.hpp"
+#include "sys/log.hpp"
+#include "sys/net.hpp"
+
+#include <cassert>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+
+using namespace tz;
+
+namespace
+{
+
+const std::string kDir = "/tmp/themezer-files-test";
+std::string failRename; // a rename to this path fails, as a power cut or a full card would make it
+
+} // namespace
+
+// the SD card (sd.h)
+const char* testSd(const char* path)
+{
+    static thread_local std::string mapped;
+    if (!path || (std::strncmp(path, "/Themes", 7) != 0 && std::strncmp(path, "/switch", 7) != 0 &&
+                  std::strncmp(path, "/atmosphere", 11) != 0 && std::strncmp(path, "/bootloader", 11) != 0))
+        return path;
+    mapped = kDir + path;
+    return mapped.c_str();
+}
+
+int testRename(const char* from, const char* to)
+{
+    if (to == failRename)
+        return -1;
+    const std::string a = testSd(from), b = testSd(to);
+    return (rename)(a.c_str(), b.c_str());
+}
+
+namespace tz
+{
+namespace log
+{
+void info(const char*, ...) {}
+void warn(const char*, ...) {}
+void error(const char*, ...) {}
+} // namespace log
+namespace jobs
+{
+void run(Lane, std::function<void()>) {}
+void post(std::function<void()>) {}
+const CancelToken& leaving()
+{
+    static const CancelToken token;
+    return token;
+}
+} // namespace jobs
+namespace net
+{
+Response get(const std::string&, const CancelToken*, Progress*, long, const char*)
+{
+    return {};
+}
+} // namespace net
+namespace themezer
+{
+const char* targetLabel(int)
+{
+    return "";
+}
+} // namespace themezer
+namespace library
+{
+// the file's contents stand for its fingerprint: empty when it isn't there
+std::string fingerprint(const std::string& path);
+} // namespace library
+} // namespace tz
+
+namespace
+{
+
+bool exists(const std::string& path)
+{
+    return access(path.c_str(), F_OK) == 0;
+}
+
+void put(const std::string& path, const std::string& text)
+{
+    FILE* file = fopen(path.c_str(), "wb");
+    assert(file);
+    std::fwrite(text.data(), 1, text.size(), file);
+    std::fclose(file);
+}
+
+std::string get(const std::string& path)
+{
+    FILE* file = fopen(path.c_str(), "rb");
+    if (!file)
+        return "";
+    std::string text;
+    char block[256];
+    while (const size_t got = std::fread(block, 1, sizeof(block), file))
+        text.append(block, got);
+    std::fclose(file);
+    return text;
+}
+
+void fresh()
+{
+    const int status = std::system(("rm -rf " + kDir + " && mkdir -p " + kDir + "/Themes/ThemezerNX " + kDir +
+                                    "/switch/.themezer-nx " + kDir +
+                                    "/atmosphere/contents/0100000000001000/romfs/lyt " + kDir + "/bootloader")
+                                       .c_str());
+    assert(status == 0);
+    failRename.clear();
+    for (int slot = 0; slot < installs::kSlotCount; ++slot)
+        installs::unqueue(slot);
+}
+
+void testReplace()
+{
+    const std::string path = "/Themes/ThemezerNX/settings.json", old = path + ".old", staged = path + ".part";
+
+    // first time: nothing to put aside
+    fresh();
+    put(staged, "one");
+    assert(updates::replace(staged, path));
+    assert(get(path) == "one" && !exists(old) && !exists(staged));
+
+    // over the one there: no .old left
+    put(staged, "two");
+    assert(updates::replace(staged, path));
+    assert(get(path) == "two" && !exists(old) && !exists(staged));
+
+    // the new one can't go in: the old one comes back
+    put(staged, "three");
+    failRename = path;
+    assert(!updates::replace(staged, path));
+    failRename.clear();
+    // (the failed rename back was failRename's too, so the old one waits in .old; the next replace brings it back)
+    assert(!exists(staged) && get(old) == "two");
+
+    // a power cut between the renames left only the .old: recover brings it back, before a loader reads it
+    fresh();
+    put(old, "saved");
+    updates::recover(path);
+    assert(get(path) == "saved" && !exists(old));
+
+    // with both there, the cut came after the new one was in: nothing changes
+    put(old, "older");
+    updates::recover(path);
+    assert(get(path) == "saved" && get(old) == "older");
+
+    // only the .old, and it can't be renamed back: replace never unlinks it while path is missing
+    fresh();
+    put(old, "last copy");
+    put(staged, "new");
+    failRename = path;
+    assert(!updates::replace(staged, path));
+    failRename.clear();
+    assert(get(old) == "last copy" && !exists(path));
+
+    // only the .old, and the new one goes in: the new one, from the .old's place
+    fresh();
+    put(old, "last copy");
+    put(staged, "new");
+    assert(updates::replace(staged, path));
+    assert(get(path) == "new" && !exists(old));
+    std::puts("replace: in place, over one, failing, and after a cut passed");
+}
+
+void testWrite()
+{
+    fresh();
+    const std::string path = "/Themes/ThemezerNX/installed.json";
+    const std::string text = "{\"a\":1}";
+    assert(files::write(path, {reinterpret_cast<const uint8_t*>(text.data()), text.size()}));
+    assert(get(path) == text && !exists(path + ".part") && !exists(path + ".old"));
+    const std::string longer = "{\"a\":1,\"b\":2}";
+    assert(files::write(path, {reinterpret_cast<const uint8_t*>(longer.data()), longer.size()}));
+    assert(get(path) == longer && !exists(path + ".part"));
+
+    // a folder that isn't there: an error, and nothing left behind
+    const auto missing = files::write("/Themes/nowhere/x.json", {reinterpret_cast<const uint8_t*>(text.data()), 1});
+    assert(!missing && missing.error().kind == themezer::ErrorKind::Storage);
+    assert(!exists("/Themes/nowhere/x.json.part"));
+    std::puts("files::write: new, over one, and a missing folder passed");
+}
+
+themezer::Item item(const std::string& id, const std::string& name, int target)
+{
+    themezer::Item made;
+    made.id = id;
+    made.name = name;
+    made.creator = "someone";
+    made.target = target;
+    return made;
+}
+
+void testInstaller()
+{
+    fresh();
+    assert(installs::installerTakes("/Themes/Home Menu/Dark by someone.nxtheme"));
+    assert(!installs::installerTakes("/Themes/Dark, Blue.nxtheme"));
+    assert(!installs::installerTakes("/Themes/Dark(_)Blue.nxtheme"));
+    assert(!installs::installerTakes("/Themes/Café.nxtheme"));
+
+    // a plain path goes as it is, its spaces as "(_)"; one it can't take, as a copy in /switch/.themezer-nx
+    const std::string plain = "/Themes/Dark by someone.nxtheme", comma = "/Themes/Dark, Blue.nxtheme";
+    installs::queue(0, plain, item("T1", "Dark", 0));
+    installs::queue(4, comma, item("T2", "Blue", 4));
+    assert(installs::pathForInstaller(0) == plain);
+    assert(installs::pathForInstaller(4) == "/switch/.themezer-nx/install-4.nxtheme");
+    assert(installs::installerArgs("/switch/NXThemesInstaller.nro") ==
+           "/switch/NXThemesInstaller.nro installtheme=/Themes/Dark(_)by(_)someone.nxtheme,"
+           "/switch/.themezer-nx/install-4.nxtheme");
+
+    // the copies: made for the one it can't take, and a missing file keeps the queue and says so
+    put(comma, "theme");
+    assert(installs::copyForInstaller());
+    assert(get("/switch/.themezer-nx/install-4.nxtheme") == "theme");
+    assert(!exists("/switch/.themezer-nx/install-0.nxtheme"));
+    installs::queue(7, "/Themes/Splash, gone.bmp", item("S1", "Gone", -1));
+    const auto copied = installs::copyForInstaller();
+    assert(!copied && copied.error().kind == themezer::ErrorKind::Storage && installs::queuedCount() == 3);
+    // with no extension, none on the copy either
+    installs::queue(7, "/Themes/Splash, odd", item("S1", "Odd", -1));
+    assert(installs::pathForInstaller(7) == "/switch/.themezer-nx/install-7");
+
+    // the loader's limit: each space takes two more characters, which exitApp and the hand-off count
+    fresh();
+    const std::string head = "/switch/NXThemesInstaller.nro installtheme=";
+    std::string name = "/Themes/";
+    name += std::string(installs::kMaxArgs - head.size() - name.size() - 10 - 2 * 3, 'a');
+    name += "   .nxtheme"; // three spaces, each "(_)"
+    installs::queue(0, name, item("T1", "Long", 0));
+    assert(installs::installerArgs("/switch/NXThemesInstaller.nro").size() == installs::kMaxArgs + 1);
+    name.erase(8, 1);
+    installs::queue(0, name, item("T1", "Long", 0));
+    assert(installs::installerArgs("/switch/NXThemesInstaller.nro").size() == installs::kMaxArgs);
+    std::puts("installs: what the installer takes, its arguments, the copies and the length passed");
+}
+
+void testRecord()
+{
+    const std::string home = "/atmosphere/contents/0100000000001000/romfs/lyt/ResidentMenu.szs";
+
+    // queued on the way out, the installer changes the file: the queued theme is the record
+    fresh();
+    put(home, "nintendo's");
+    installs::queue(0, "/Themes/Dark.nxtheme", item("T1", "Dark", 0));
+    installed::noteQueued();
+    installs::unqueue(0);
+    put(home, "dark");
+    installed::refresh();
+    assert(installed::part(0).name == "Dark" && installed::part(0).themezerId == "T1");
+    assert(installed::part(0).custom && installed::part(0).fingerprint == "dark");
+    installed::refresh(); // again: kept
+    assert(installed::part(0).name == "Dark");
+
+    // a power cut left only installed.json's .old: the record comes back
+    assert((std::rename)((kDir + "/Themes/ThemezerNX/installed.json").c_str(),
+                       (kDir + "/Themes/ThemezerNX/installed.json.old").c_str()) == 0);
+    installed::refresh();
+    assert(installed::part(0).name == "Dark" && exists("/Themes/ThemezerNX/installed.json"));
+
+    // installed with something else: dropped, still custom
+    put(home, "someone else's");
+    installed::refresh();
+    assert(installed::part(0).name.empty() && installed::part(0).custom);
+
+    // queued, but the installer didn't change the file (it failed, or the player left it): no record
+    installs::queue(0, "/Themes/Blue.nxtheme", item("T2", "Blue", 0));
+    installed::noteQueued();
+    installs::unqueue(0);
+    installed::refresh();
+    assert(installed::part(0).name.empty());
+
+    // its file gone: not custom, no record
+    put(home, "blue");
+    installs::queue(0, "/Themes/Blue.nxtheme", item("T2", "Blue", 0));
+    installed::noteQueued();
+    installs::unqueue(0);
+    put(home, "blue 2");
+    installed::refresh();
+    assert(installed::part(0).name == "Blue");
+    unlink(home.c_str());
+    installed::refresh();
+    assert(installed::part(0).name.empty() && !installed::part(0).custom);
+    std::puts("installed: pending, record, kept, recovered and dropped passed");
+}
+
+} // namespace
+
+std::string tz::library::fingerprint(const std::string& path)
+{
+    return get(path);
+}
+
+int main()
+{
+    testReplace();
+    testWrite();
+    testInstaller();
+    testRecord();
+    std::system(("rm -rf " + kDir).c_str());
+    return 0;
+}
