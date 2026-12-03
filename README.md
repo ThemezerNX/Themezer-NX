@@ -8,7 +8,7 @@ A theme manager for the Nintendo Switch by [Themezer](https://themezer.net). Bro
 
 <p>
 
-  <img src="docs/screenshots/packs.png" width="100%" alt="Packs on Themezer">
+  <img src="docs/screenshots/4.0.0/themes-grid.jpg" width="100%" alt="Themezer-NX on a Switch, browsing the most downloaded themes online">
 
 </p>
 
