@@ -1,6 +1,6 @@
 # Themezer-NX autopilot: screenshots for the website, for development builds (a version with -dev).
 # Copy to /Themes/ThemezerNX/autopilot.txt and start the build from hbmenu; the shots land in /switch/themezer-nx/shots.
-# The sorts and search were chosen so the 12 items on screen are original art (checked against the API, December 2026).
+# The sorts and search were chosen so the 8 items on screen are original art (checked against the API, December 2026).
 
 step start
 wait 180

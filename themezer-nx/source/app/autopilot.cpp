@@ -19,8 +19,9 @@
 #include <ctime>
 #include <malloc.h>
 #include <map>
+#include <memory>
+#include <new>
 #include <utility>
-#include <vector>
 #include <sys/stat.h>
 
 namespace tz::autopilot
@@ -92,12 +93,19 @@ void failStep(const std::string& why)
 // The screen as kShotFolder/<name>.jpg, through caps:sc (hbloader may use any service; no debug mode on 10.0.0+).
 void takeShot(const std::string& name)
 {
-    std::vector<uint8_t> jpeg(1024 * 1024);
+    // a fragmented heap may not have it: the step fails and the script goes on
+    constexpr size_t kJpegBytes = 0x80000;
+    const std::unique_ptr<uint8_t[]> jpeg(new (std::nothrow) uint8_t[kJpegBytes]);
+    if (!jpeg)
+    {
+        failStep("shot " + name + ": no memory");
+        return;
+    }
     u64 size = 0;
     Result rc = capsscInitialize();
     if (R_SUCCEEDED(rc))
     {
-        rc = capsscCaptureJpegScreenShot(&size, jpeg.data(), jpeg.size(), ViLayerStack_Default, 1'000'000'000);
+        rc = capsscCaptureJpegScreenShot(&size, jpeg.get(), kJpegBytes, ViLayerStack_Default, 1'000'000'000);
         capsscExit();
     }
     if (R_FAILED(rc))
@@ -110,7 +118,7 @@ void takeShot(const std::string& name)
     mkdir("/switch/themezer-nx", 0777);
     mkdir(kShotFolder, 0777);
     const std::string path = std::string(kShotFolder) + "/" + name + ".jpg";
-    if (auto saved = files::write(path, {jpeg.data(), size}); !saved)
+    if (auto saved = files::write(path, {jpeg.get(), size}); !saved)
         failStep("shot " + name + ": " + saved.error().english);
     else
         log::info("autopilot: shot %s, %llu bytes", path.c_str(), static_cast<unsigned long long>(size));

@@ -10,6 +10,7 @@
 //   stats                         logs the frame times and counts now
 //   shot <name>                   once the pictures on screen are in, the screen as /switch/themezer-nx/shots/<name>.jpg
 //                                 (letters, digits, - and _); waits
+//                                 for the pictures only, not the page's data: wait for the page first
 //   repeat <times> ... end        the lines between, that many times
 //   loop <minutes>                start over at the end until that long has gone by
 //   quit                          the report, then the app closes
