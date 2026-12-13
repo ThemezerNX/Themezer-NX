@@ -14,6 +14,8 @@ namespace tz
 namespace
 {
 constexpr const char* kPath = "/Themes/ThemezerNX/settings.json";
+// never changed once released: settings.json keeps it
+constexpr const char* kMusicOff = "music-off";
 } // namespace
 
 void Config::load()
@@ -23,6 +25,8 @@ void Config::load()
     if (!file)
     {
         log::warn("Settings: could not open %s", kPath);
+        // a new SD card starts with the music off already: its first save mustn't turn it off again
+        migrations.insert(kMusicOff);
         return;
     }
     // read whole: cut short, it would read as no settings, and every migration would run again
@@ -52,7 +56,17 @@ void Config::load()
         if (cJSON_IsTrue(done) && done->string)
             migrations.insert(done->string);
     }
+    const bool parsed = root != nullptr;
     cJSON_Delete(root);
+    // music was on by default before: off once, saved now, so it doesn't start before the first save. Unreadable
+    // settings already have it off; the ID then goes in with the next save.
+    if (!migrations.contains(kMusicOff))
+    {
+        music = false;
+        migrations.insert(kMusicOff);
+        if (parsed)
+            save();
+    }
 }
 
 void Config::save() const

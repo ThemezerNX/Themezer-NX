@@ -9,6 +9,8 @@
 //             ("(Themezer-T1E93D)", a pack's folder "(Themezer-P1E93C)"), renamed in place without it (names::plainId),
 //             anywhere in /Themes. A remote install's "R" code isn't an ID and stays. Never in place of another file.
 //             Done in one go: nothing to ask.
+//
+// settings.json's "music-off" is Config::load's own (app/config.hpp): it has to be done before the music starts.
 
 #pragma once
 

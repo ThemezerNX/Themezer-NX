@@ -354,6 +354,64 @@ void testConfig()
     std::puts("settings: an old file, the app update check, a language, an unknown one kept, and a wrong one dropped passed");
 }
 
+// music-off: the music is off on a new SD card and stays as chosen after a save; an older version's settings have it
+// turned off once (saved at once, before anything plays), and turned on again after that it stays on
+void testMusicOff()
+{
+    const std::string path = "/Themes/ThemezerNX/settings.json";
+
+    // a new SD card: off, and turned on and saved it stays on
+    fresh();
+    Config first;
+    first.load();
+    assert(!first.music && first.sfx && first.migrations.contains("music-off"));
+    assert(!exists(path)); // nothing to save yet
+    first.music = true;
+    first.save();
+    Config next;
+    next.load();
+    assert(next.music && next.migrations.contains("music-off"));
+
+    // an older version's settings with the music on: off once, saved, the other migrations and settings kept
+    fresh();
+    put(path, R"({"music": true, "sfx": false, "updateCheck": false, "language": "de", "migrations": {"v3-names": true}})");
+    Config older;
+    older.load();
+    assert(!older.music && !older.sfx && !older.updateCheck && older.language == "de");
+    assert(older.migrations.contains("music-off") && older.migrations.contains("v3-names"));
+    Config saved;
+    saved.load();
+    assert(!saved.music && !saved.sfx && saved.language == "de" && saved.migrations.contains("music-off") &&
+           saved.migrations.contains("v3-names"));
+    assert(get(path).find("\"music-off\":true") != std::string::npos);
+
+    // turned on again after that: stays on
+    saved.music = true;
+    saved.save();
+    Config again;
+    again.load();
+    assert(again.music);
+    put(path, R"({"music": true, "migrations": {"music-off": true}})");
+    Config done;
+    done.load();
+    assert(done.music);
+
+    // an older version's settings with the music off: stays off, the ID recorded
+    put(path, R"({"music": false, "migrations": {"v3-names": true}})");
+    Config off;
+    off.load();
+    assert(!off.music && off.migrations.contains("music-off"));
+    assert(get(path).find("\"music-off\":true") != std::string::npos);
+
+    // unreadable settings: off, the file left as it is until a save, no other migration marked done
+    put(path, "{\"music\": tr");
+    Config broken;
+    broken.load();
+    assert(!broken.music && broken.migrations.contains("music-off") && !broken.migrations.contains("v3-names"));
+    assert(get(path) == "{\"music\": tr");
+    std::puts("settings: music off on a new SD card, turned off once for an older one, and kept when turned on passed");
+}
+
 } // namespace
 
 std::string tz::library::fingerprint(const std::string& path)
@@ -369,6 +427,7 @@ int main()
     testInstaller();
     testRecord();
     testConfig();
+    testMusicOff();
     std::system(("rm -rf " + kDir).c_str());
     return 0;
 }
