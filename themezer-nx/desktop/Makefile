@@ -13,7 +13,7 @@ OBJECTS := $(patsubst ../source/%,$(BUILD)/%,$(SOURCES:.cpp=.o)) $(patsubst ../s
 
 SDL_CFLAGS := -I/opt/homebrew/include -I/opt/homebrew/include/SDL2
 SDL_LIBS := -L/opt/homebrew/lib -lSDL2 -lSDL2_image -lSDL2_ttf
-APP_VERSION ?= 4.0.0-dev+desktop
+APP_VERSION ?= 4.0.1-dev+desktop
 FLAGS := -g -O1 $(SANITIZE) -MMD -MP -Iinclude -I../source $(SDL_CFLAGS) -DAPP_VERSION=\"$(APP_VERSION)\" -DTZ_DESKTOP -include hooks.h
 
 $(TARGET): $(OBJECTS)
@@ -124,5 +124,5 @@ build/tests/files_test: tests/files_test.cpp ../source/services/updates.cpp ../s
                         ../source/domain/installs.cpp ../source/domain/installed.cpp ../source/domain/names.cpp \
                         ../source/domain/outdated.cpp ../source/core/version.cpp $(STRINGS)
 	@mkdir -p $(dir $@)
-	$(CXX) -std=c++23 -g -O1 $(TEST_SANITIZE) -Iinclude -I../source $(SDL_CFLAGS) -DTZ_DESKTOP -DAPP_VERSION=\"4.0.0-dev+test\" \
+	$(CXX) -std=c++23 -g -O1 $(TEST_SANITIZE) -Iinclude -I../source $(SDL_CFLAGS) -DTZ_DESKTOP -DAPP_VERSION=\"4.0.1-dev+test\" \
 	    -include tests/sd.h $^ -o $@ -lz
