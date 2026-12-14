@@ -134,15 +134,17 @@ std::expected<void, themezer::Error> replace(const std::string& staged, const st
     // with path missing, the .old is the last copy: never unlinked before the new one is in
     if (hadOld)
         unlink(old.c_str());
+    unsigned before = themezer::fsResult();
     if (hadOld && rename(path.c_str(), old.c_str()) != 0)
     {
-        auto error = themezer::storageError(path);
+        auto error = themezer::storageError(path, errno, "rename aside", before); // i18n: English
         unlink(staged.c_str());
         return std::unexpected(error);
     }
+    before = themezer::fsResult();
     if (rename(staged.c_str(), path.c_str()) != 0)
     {
-        auto error = themezer::storageError(path);
+        auto error = themezer::storageError(path, errno, "rename", before); // i18n: English
         if (hadOld)
             rename(old.c_str(), path.c_str());
         unlink(staged.c_str());

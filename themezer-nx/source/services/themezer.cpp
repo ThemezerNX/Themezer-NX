@@ -275,15 +275,17 @@ std::expected<Json, Error> request(const char* query, const std::string& variabl
     return root;
 }
 
-bool makeFolders(const std::string& path)
+// The folders path goes in, or the error of the one that can't be made.
+std::optional<Error> makeFolders(const std::string& path)
 {
     for (size_t slash = path.find('/', 1); slash != std::string::npos; slash = path.find('/', slash + 1))
     {
         const std::string folder = path.substr(0, slash);
+        const unsigned before = fsResult();
         if (mkdir(folder.c_str(), 0777) != 0 && errno != EEXIST)
-            return false;
+            return storageError(folder, errno, "folder", before); // i18n: English
     }
-    return true;
+    return std::nullopt;
 }
 
 } // namespace
@@ -476,18 +478,22 @@ std::optional<Error> downloadError(const net::Response& response)
 std::expected<net::Response, Error> fetchTo(const std::string& url, const std::string& part, const CancelToken& token,
                                             net::Progress* progress)
 {
-    if (!makeFolders(part))
-        return std::unexpected(storageError(part));
+    if (auto error = makeFolders(part))
+        return std::unexpected(std::move(*error));
+    unsigned before = fsResult();
     FILE* file = std::fopen(part.c_str(), "wb");
     if (!file)
-        return std::unexpected(storageError(part));
+        return std::unexpected(storageError(part, errno, "open", before)); // i18n: English
+    before = fsResult();
     net::Response response = net::download(url, file, &token, progress);
     const bool closed = std::fclose(file) == 0;
     const int closeError = errno;
     if (response.fileFailed || (!closed && response.ok()))
     {
-        unlink(part.c_str());
-        return std::unexpected(storageError(part, response.fileFailed ? response.fileError : closeError));
+        auto error = storageError(part, response.fileFailed ? response.fileError : closeError,
+                                  response.fileFailed ? "write" : "close", before); // i18n: English
+        unlink(part.c_str()); // after: its own result mustn't stand for the write's
+        return std::unexpected(std::move(error));
     }
     if (auto error = downloadError(response))
     {

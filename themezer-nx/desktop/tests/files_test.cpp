@@ -212,7 +212,7 @@ void testRemoveFolder()
     // one that can't go and has nothing in it is an error, with errno in its detail
     const auto missing = files::removeFolder("/Themes/ThemezerNX/not there");
     assert(!missing && missing.error().kind == themezer::ErrorKind::Storage);
-    assert(missing.error().detail.find("(errno ") != std::string::npos);
+    assert(missing.error().detail.find("(remove: errno ") != std::string::npos);
     std::puts("files::removeFolder: empty, with a stray file, and missing passed");
 }
 

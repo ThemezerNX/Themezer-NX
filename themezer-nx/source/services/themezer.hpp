@@ -11,9 +11,13 @@
 
 #include <expected>
 #include <cerrno>
+#include <cstdio>
 #include <optional>
 #include <string>
 #include <vector>
+#ifdef __SWITCH__
+#include <switch.h>
+#endif
 
 namespace tz::themezer
 {
@@ -124,10 +128,30 @@ Error trError(const char* english, ErrorKind kind, std::string detail, const Arg
 
 Error connectionError(const net::Response& response);
 
-inline Error storageError(const std::string& path, int code = errno)
+// libnx's last result from the SD card on this thread. Only a failing call there sets it, and not one libnx refuses
+// before asking the card (a name with broken UTF-8, too long), so a step's own is the one that changed during it.
+inline unsigned fsResult()
 {
+#ifdef __SWITCH__
+    return fsdevGetLastResult();
+#else
+    return 0;
+#endif
+}
+
+// The path, the step that failed and why, for the log and the report: errno, and the SD card's own result when the
+// step set it (fsBefore: fsResult() before the step), which tells apart what errno doesn't (a file in use, a damaged
+// card).
+inline Error storageError(const std::string& path, int code = errno, const char* step = nullptr,
+                          std::optional<unsigned> fsBefore = std::nullopt)
+{
+    const unsigned result = fsResult();
+    char why[64];
+    // i18n: English
+    std::snprintf(why, sizeof(why), fsBefore && result != *fsBefore ? " (%s%serrno %d, fs 0x%x)" : " (%s%serrno %d)",
+                  step ? step : "", step ? ": " : "", code, result);
     return trError(code == ENOSPC ? "The SD card is full." : "Couldn't access the file on the SD card.",
-                   code == ENOSPC ? ErrorKind::NoSpace : ErrorKind::Storage, path);
+                   code == ENOSPC ? ErrorKind::NoSpace : ErrorKind::Storage, path + why);
 }
 
 std::expected<Page, Error> fetchPage(const Query& query, const CancelToken& token);
