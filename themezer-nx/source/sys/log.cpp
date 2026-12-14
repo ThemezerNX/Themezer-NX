@@ -1,5 +1,6 @@
 #include "sys/log.hpp"
 
+#include "sys/heap.hpp"
 #include <switch.h>
 #ifndef TZ_DESKTOP
 #include <malloc.h>
@@ -11,10 +12,85 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <iterator>
 #include <mutex>
 #include <thread>
 #include <sys/stat.h>
 #include <unistd.h>
+
+#ifndef TZ_DESKTOP
+namespace
+{
+// What __libnx_initheap found, logged once the log runs. constinit: it runs before the constructors, which mustn't
+// set these again.
+constinit uintptr_t heapGivenStart = 0, heapGivenEnd = 0;
+constinit tz::heap::Clean heapClean;
+struct LockedPiece
+{
+    uintptr_t at;
+    size_t size;
+    u32 type, perm, attr;
+};
+constinit LockedPiece firstLocked[4]{};
+constinit size_t firstLockedCount = 0;
+
+// start: the walk before the heap is set up, where writable pages someone holds (transfer memory, a GPU mapping)
+// can only be another program's and are left out too; later, those are this app's own
+bool queryPiece(uintptr_t at, tz::heap::Piece& piece, bool start)
+{
+    MemoryInfo info{};
+    u32 pageInfo = 0;
+    if (R_FAILED(svcQueryMemory(&info, &pageInfo, at)))
+        return false;
+    constexpr u32 kHeld = MemAttr_IsBorrowed | MemAttr_IsIpcMapped | MemAttr_IsDeviceMapped;
+    piece = {info.addr + info.size, info.perm == Perm_Rw && !(start && (info.attr & kHeld))};
+    if (start && !piece.usable && firstLockedCount < std::size(firstLocked))
+        firstLocked[firstLockedCount++] = {at, piece.end - at, info.type, info.perm, info.attr};
+    return true;
+}
+} // namespace
+
+extern "C" size_t __nx_heap_size;
+extern "C" char* fake_heap_start; // newlib's sbrk hands out [fake_heap_start, fake_heap_end)
+extern "C" char* fake_heap_end;
+
+// libnx's own, but the heap is the largest part of what the loader gives that can be written: see heap::largestClean.
+// Runs before malloc and the constructors.
+extern "C" void __libnx_initheap(void)
+{
+    void* addr = nullptr;
+    size_t size = 0;
+    if (envHasHeapOverride())
+    {
+        addr = envGetHeapOverrideAddr();
+        size = envGetHeapOverrideSize();
+    }
+    else
+    {
+        if (__nx_heap_size == 0)
+        {
+            u64 available = 0, used = 0;
+            svcGetInfo(&available, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
+            svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
+            if (available > used + 0x200000)
+                size = (available - used - 0x200000) & ~0x1FFFFF;
+            if (size == 0)
+                size = 0x2000000 * 16;
+        }
+        else
+            size = __nx_heap_size;
+        if (R_FAILED(svcSetHeapSize(&addr, size)))
+            diagAbortWithResult(MAKERESULT(Module_Libnx, LibnxError_HeapAllocFailed));
+    }
+    heapGivenStart = reinterpret_cast<uintptr_t>(addr);
+    heapGivenEnd = heapGivenStart + size;
+    heapClean = tz::heap::largestClean(heapGivenStart, heapGivenEnd, [](uintptr_t at, tz::heap::Piece& piece) {
+        return queryPiece(at, piece, true);
+    });
+    fake_heap_start = reinterpret_cast<char*>(heapClean.start);
+    fake_heap_end = reinterpret_cast<char*>(heapClean.end);
+}
+#endif
 
 namespace tz::log
 {
@@ -206,8 +282,28 @@ void logHeap()
 {
 #ifndef TZ_DESKTOP
     const struct mallinfo heap = mallinfo();
-    info("Heap: %zu KB free of %zu KB, the largest block %zu KB", static_cast<size_t>(heap.fordblks) / 1024,
-         static_cast<size_t>(heap.arena) / 1024, largestBlock() / 1024);
+    // pages of the heap so far that can't be written: this app's thread stacks and transfer memory, a steady few
+    const auto locked =
+        heap::largestClean(reinterpret_cast<uintptr_t>(fake_heap_start), reinterpret_cast<uintptr_t>(sbrk(0)),
+                           [](uintptr_t at, heap::Piece& piece) { return queryPiece(at, piece, false); });
+    info("Heap: %zu KB free of %zu KB, the largest block %zu KB; %zu KB locked in %zu pieces%s",
+         static_cast<size_t>(heap.fordblks) / 1024, static_cast<size_t>(heap.arena) / 1024, largestBlock() / 1024,
+         locked.lockedBytes / 1024, locked.lockedPieces, locked.known ? "" : " (the kernel didn't say)");
+#endif
+}
+
+void logHeapStart()
+{
+#ifndef TZ_DESKTOP
+    info("Heap: %zu MB from 0x%lx; %zu MB at 0x%lx used, %zu KB in %zu locked pieces left out%s",
+         (heapGivenEnd - heapGivenStart) >> 20, static_cast<unsigned long>(heapGivenStart),
+         (heapClean.end - heapClean.start) >> 20, static_cast<unsigned long>(heapClean.start),
+         heapClean.lockedBytes / 1024, heapClean.lockedPieces,
+         heapClean.known ? "" : " (the kernel didn't say what can be written: all of it used)");
+    for (size_t i = 0; i < firstLockedCount; ++i)
+        info("Heap: locked at 0x%lx, %zu KB, type 0x%x, permission %u, attribute 0x%x",
+             static_cast<unsigned long>(firstLocked[i].at), firstLocked[i].size / 1024, firstLocked[i].type,
+             firstLocked[i].perm, firstLocked[i].attr);
 #endif
 }
 

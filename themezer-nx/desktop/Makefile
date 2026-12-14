@@ -46,7 +46,8 @@ STRINGS := ../source/core/strings.cpp ../source/core/plural.cpp build/tests/cJSO
 
 test: build/tests/archive_test build/tests/thumbhash_test build/tests/version_test build/tests/names_test \
       build/tests/outdated_test build/tests/report_test build/tests/certificates_test build/tests/session_test \
-      build/tests/updates_test build/tests/autopilot_test build/tests/strings_test build/tests/files_test
+      build/tests/updates_test build/tests/autopilot_test build/tests/strings_test build/tests/files_test \
+      build/tests/heap_test
 	./build/tests/archive_test
 	./build/tests/thumbhash_test
 	./build/tests/version_test
@@ -59,6 +60,7 @@ test: build/tests/archive_test build/tests/thumbhash_test build/tests/version_te
 	./build/tests/autopilot_test
 	./build/tests/strings_test
 	./build/tests/files_test
+	./build/tests/heap_test
 	python3 ../../tools/i18n.py check
 
 build/tests/cJSON.o: ../source/libs/cJSON.c
@@ -97,6 +99,10 @@ build/tests/report_test: tests/report_test.cpp ../source/domain/report.cpp $(STR
 build/tests/certificates_test: tests/certificates_test.cpp ../source/core/certificates.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) -std=c++23 -g -O1 $(TEST_SANITIZE) -I../source $^ -o $@
+
+build/tests/heap_test: tests/heap_test.cpp ../source/sys/heap.hpp
+	@mkdir -p $(dir $@)
+	$(CXX) -std=c++23 -g -O1 $(TEST_SANITIZE) -I../source $< -o $@
 
 build/tests/session_test: tests/session_test.cpp ../source/domain/session.cpp
 	@mkdir -p $(dir $@)
