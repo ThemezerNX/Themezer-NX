@@ -42,6 +42,8 @@ bool parseFile(std::string_view fileName, Parts& parts);
 // A pack's folder: Themezer's zip unpacked, "<name> by <author> (Themezer-1E93C)" (or "Themezer-P1E93C"), or
 // Themezer-NX 3's "(1E93C)".
 bool parseFolder(std::string_view folder, Parts& parts);
+// Whether the text is ASCII only, as a path on the SD card must be for the console to make something in it (safe).
+bool ascii(std::string_view text);
 // Whether the text is hex digits, as Themezer's IDs are; false for none.
 bool hex(std::string_view text);
 // The part of the HOME Menu a name says: "Home Menu", "Lockscreen" (Themezer's), "Lock Screen" (Themezer-NX's)…; -1.
@@ -49,8 +51,10 @@ int target(std::string_view label);
 
 // The file name a download's Content-Disposition header gives, made safe for the SD card; empty when it gives none.
 std::string fromDisposition(std::string_view header);
-// What the SD card can't hold in a name left out, its spaces single, no dot first; Unicode and commas kept, as
-// Themezer keeps them.
+// What the SD card can't hold in a name left out, its spaces single, no dot first, commas kept. ASCII only: the console
+// can't make or open most names with other characters (2001-0001), so an accent goes ("é" is "e"), dashes, quotes and
+// fullwidth punctuation are their ASCII ones, and a run of characters with no ASCII form (Chinese, Korean, Cyrillic,
+// emoji) is one "_".
 std::string safe(std::string_view name);
 
 // The names Themezer gives, for a download that doesn't say: a theme's (no ID: a remote install), a splash's, and a

@@ -2,6 +2,7 @@
 
 #include "domain/names.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <string>
@@ -90,7 +91,10 @@ int main()
                            "(Themezer-TE205).nxtheme\"") ==
            "BotW Forest by migush (Home Menu, JAG Layout by migush) (Themezer-TE205).nxtheme");
     assert(fromDisposition("attachment; filename*=UTF-8''%E3%81%95%E3%81%8F%E3%82%89%20by%20Me%20(Themezer-S1).bmp") ==
-           "\xE3\x81\x95\xE3\x81\x8F\xE3\x82\x89 by Me (Themezer-S1).bmp");
+           "_ by Me (Themezer-S1).bmp");
+    // a plain filename= in Latin-1: its byte isn't UTF-8
+    assert(fromDisposition("attachment; filename=\"Pok\xE9mon by me (Themezer-123D3).nxtheme\"") ==
+           "Pok_mon by me (Themezer-123D3).nxtheme");
     assert(fromDisposition("attachment; FILENAME=a.bmp; size=3") == "a.bmp");
     assert(fromDisposition("attachment; filename=\"../../evil:name?.nxtheme\"") == "evilname.nxtheme");
     assert(fromDisposition("inline") == "");
@@ -123,7 +127,62 @@ int main()
     assert(tz::names::safe("Fire ~ Ice #1 {Remix} by *me*") == "Fire Ice 1 Remix by me");
     assert(tz::names::safe("a\\b/c:d<e>f?g|h\"i") == "abcdefghi");
     assert(tz::names::safe("~#{}").empty());
-    assert(tz::names::safe("Caf\u00e9 ~ d\u00e9j\u00e0 #2") == "Caf\u00e9 d\u00e9j\u00e0 2");
+    assert(tz::names::safe("Caf\u00e9 ~ d\u00e9j\u00e0 #2") == "Cafe deja 2");
+
+    // ASCII only: the console answers 2001-0001 (path not found) to making these, as 4.0.1's reports show
+    using tz::names::packFolder;
+    using tz::names::safe;
+    assert(packFolder("TOTAL CHAOS \u2014 Theme", "prismsteel23092", "193E9") ==
+           "TOTAL CHAOS - Theme by prismsteel23092 (Themezer-193E9)");
+    assert(packFolder("nu gundam thema", "\uAE40\uC900\uD658", "194D7") == "nu gundam thema by _ (Themezer-194D7)");
+    assert(tz::names::themeFile("reze\uFF08all aapps menu", "Henr11y", 2, "Right Rounded by mike89101", "132CB") ==
+           "reze(all aapps menu by Henr11y (All Apps, Right Rounded by mike89101) (Themezer-132CB).nxtheme");
+    assert(safe("Black Clover \U0001F340") == "Black Clover _");
+    assert(tz::names::splashFile("\u9ED1\u7816\u4E86", "Soos", "19D09") == "_ by Soos (Themezer-19D09).bmp");
+    assert(safe("CONFIGURA\u00C7\u00D5ES SPG") == "CONFIGURACOES SPG");
+    assert(safe("P\u00C1GINA DE JOGOS") == "PAGINA DE JOGOS");
+    assert(safe("Colombina by \u043C\u0430\u0440\u0444\u0430-\u0441\u043C\u0438\u0440\u043D\u043E\u0432\u0430") ==
+           "Colombina by _-_");
+    // a run is one "_", spaces still part them; an emoji's variation selector is in its run
+    assert(safe("\u7F8E\u5973\u4E3B\u9898 \u4E2D\u56FD\u5973\u5B69") == "_ _");
+    assert(safe("Cozy Campout \U0001F3D5\uFE0F Blue") == "Cozy Campout _ Blue");
+    assert(safe("Reisen Touhou \U0001F407\U0001FABB") == "Reisen Touhou _");
+    assert(safe("luoxiaohei-\u7F57\u5C0F\u9ED1") == "luoxiaohei-_");
+    assert(safe("Naruto \u2013 Shinobi") == "Naruto - Shinobi");
+    // two letters, a combining accent, curly quotes, fullwidth and odd spaces, what's dropped after mapping
+    assert(safe("Stra\u00DFe \u00C6on \u0152uvre") == "Strasse AEon OEuvre");
+    assert(safe("Cafe\u0301") == "Cafe");
+    assert(safe("Mario\u2019s \u201CBest\u201D\u2026 ever") == "Mario's Best... ever");
+    assert(safe("\uFF21\uFF22\u3000\uFF03\uFF11") == "AB 1");
+    assert(safe("a\u00A0b") == "a b");
+    // a byte that doesn't start a character, or one cut short, is "_" too
+    assert(safe("a\xFF\xFE" "b") == "a_b");
+    assert(safe("a\xE4\xB8") == "a_");
+    // ASCII written long is no way around it either
+    assert(safe("a\xE0\x81\x81") == "a_");
+    for (const char* name : {"TOTAL CHAOS \u2014 Theme", "\uAE40\uC900\uD658", "\U0001F340\u00E9\u0416", "\xC3",
+                             "a\xE0\x81\x81", "\xF0\x80\x80\xAF", "\xC0\xAF"})
+    {
+        const std::string out = safe(name);
+        assert(std::all_of(out.begin(), out.end(), [](char c) { return c >= 0x20 && c < 0x7F; }));
+    }
+
+    // What's on the SD card already keeps its name and is found by its ID, as the new name is
+    assert(tz::names::parseFolder("TOTAL CHAOS \u2014 Theme by prismsteel23092 (Themezer-193E9)", pack));
+    is(pack, "TOTAL CHAOS \u2014 Theme", "prismsteel23092", -1, "193E9");
+    assert(tz::names::parseFolder(packFolder("TOTAL CHAOS \u2014 Theme", "prismsteel23092", "193E9"), pack));
+    is(pack, "TOTAL CHAOS - Theme", "prismsteel23092", -1, "193E9");
+    assert(tz::names::parseFolder(packFolder("nu gundam thema", "\uAE40\uC900\uD658", "194D7"), pack));
+    is(pack, "nu gundam thema", "_", -1, "194D7");
+    is(file("\u9ED1\u7816\u4E86 by Soos (Themezer-19D09).bmp"), "\u9ED1\u7816\u4E86", "Soos", -1, "19D09");
+    is(file(tz::names::splashFile("\u9ED1\u7816\u4E86", "Soos", "19D09").c_str()), "_", "Soos", -1, "19D09");
+    is(file("reze\uFF08all aapps menu by Henr11y (All Apps, Right Rounded by mike89101) (Themezer-132CB).nxtheme"),
+       "reze\uFF08all aapps menu", "Henr11y", 2, "132CB");
+    const std::string reze =
+        tz::names::themeFile("reze\uFF08all aapps menu", "Henr11y", 2, "Right Rounded by mike89101", "132CB");
+    is(file(reze.c_str()), "reze(all aapps menu", "Henr11y", 2, "132CB");
+    assert(tz::names::idInFileName("Black Clover \U0001F340 by IAmSoGood (Home Menu) (Themezer-1F3A8).nxtheme")->id ==
+           "1F3A8");
 
     // One provenance reader, independent of case and copy suffixes; the last real tag wins.
     const auto last = tz::names::idInFileName("Old (Themezer-TABC) by me (tHeMeZeR-tDeF) (2).nxtheme");

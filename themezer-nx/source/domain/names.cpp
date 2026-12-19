@@ -85,7 +85,90 @@ std::string percentDecoded(std::string_view text)
     return out;
 }
 
+
+// The character starting at text[at], at moved past it; a byte that doesn't start one in UTF-8 is 0xFFFD.
+char32_t nextCharacter(std::string_view text, size_t& at)
+{
+    const auto lead = static_cast<unsigned char>(text[at++]);
+    if (lead < 0x80)
+        return lead;
+    const int more = lead >= 0xC2 && lead < 0xE0   ? 1
+                     : lead >= 0xE0 && lead < 0xF0 ? 2
+                     : lead >= 0xF0 && lead < 0xF5 ? 3
+                                                   : 0;
+    if (more == 0)
+        return 0xFFFD;
+    char32_t c = lead & (0x3F >> more);
+    for (int i = 0; i < more; ++i)
+    {
+        if (at >= text.size() || (static_cast<unsigned char>(text[at]) & 0xC0) != 0x80)
+            return 0xFFFD;
+        c = (c << 6) | (static_cast<unsigned char>(text[at++]) & 0x3F);
+    }
+    return c < 0x80 ? 0xFFFD : c; // ASCII written long isn't let through as itself
+}
+
+// Combining accents: "e" and U+0301 is "é" written in two
+bool isMark(char32_t c)
+{
+    return c >= 0x300 && c < 0x370;
+}
+
+// What a character outside ASCII is in ASCII: a Latin letter without its accent, a dash, a quote, a space, fullwidth
+// punctuation; empty when there's none.
+std::string_view asAscii(char32_t c)
+{
+    // U+00C0 to U+017F, 16 a line: '*' is two letters (below), '_' none
+    constexpr std::string_view kLatin = "AAAAAA*CEEEEIIII" // U+00C0
+                                        "DNOOOOOxOUUUUY**" // U+00D0
+                                        "aaaaaa*ceeeeiiii" // U+00E0
+                                        "dnooooo_ouuuuy*y" // U+00F0
+                                        "AaAaAaCcCcCcCcDd" // U+0100
+                                        "DdEeEeEeEeEeGgGg" // U+0110
+                                        "GgGgHhHhIiIiIiIi" // U+0120
+                                        "Ii**JjKkkLlLlLlL" // U+0130
+                                        "lLlNnNnNnnNnOoOo" // U+0140
+                                        "Oo**RrRrRrSsSsSs" // U+0150
+                                        "SsTtTtTtUuUuUuUu" // U+0160
+                                        "UuUuWwYyYZzZzZzs"; // U+0170
+    switch (c)
+    {
+    case 0xC6: return "AE";
+    case 0xDE: return "TH";
+    case 0xDF: return "ss";
+    case 0xE6: return "ae";
+    case 0xFE: return "th";
+    case 0x132: return "IJ";
+    case 0x133: return "ij";
+    case 0x152: return "OE";
+    case 0x153: return "oe";
+    case 0x2026: return "...";
+    case 0xA0: case 0x202F: case 0x3000: return " ";
+    case 0x2018: case 0x2019: case 0x201A: case 0x201B: case 0x2032: return "'";
+    case 0x201C: case 0x201D: case 0x201E: case 0x201F: case 0x2033: return "\""; // which goes, as '"' does
+    default: break;
+    }
+    constexpr std::string_view kPrintable =
+        "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+    if (c >= 0xC0 && c < 0x180)
+    {
+        const std::string_view letter = kLatin.substr(c - 0xC0, 1);
+        return letter == "_" ? std::string_view() : letter;
+    }
+    if (c >= 0x2010 && c <= 0x2015) // hyphens and dashes
+        return "-";
+    if (c >= 0x2000 && c <= 0x200A) // spaces
+        return " ";
+    if (c >= 0xFF01 && c <= 0xFF5E) // fullwidth "！" to "～"
+        return kPrintable.substr(c - 0xFF01, 1);
+    return {};
+}
 } // namespace
+
+bool ascii(std::string_view text)
+{
+    return std::all_of(text.begin(), text.end(), [](char c) { return static_cast<unsigned char>(c) < 0x80; });
+}
 
 bool hex(std::string_view text)
 {
@@ -243,21 +326,36 @@ bool parseFolder(std::string_view folder, Parts& parts)
 std::string safe(std::string_view name)
 {
     std::string out;
-    bool space = true; // none at the start
-    for (const char c : name)
+    bool space = true;    // none at the start
+    bool dropped = false; // the last character had no ASCII form: a run of them is one "_"
+    for (size_t at = 0; at < name.size();)
     {
-        const auto byte = static_cast<unsigned char>(c);
-        if (byte < 0x20 || byte == 0x7F || c == ' ')
+        const char32_t c = nextCharacter(name, at);
+        const std::string_view plain = c < 0x80 ? std::string_view(name).substr(at - 1, 1) : asAscii(c);
+        if (plain.empty() && c >= 0x80 && !isMark(c))
         {
-            if (!space)
-                out += ' ';
-            space = true;
+            if (!dropped)
+                out += '_';
+            dropped = true;
+            space = false;
             continue;
         }
-        if (std::string_view("\\~#*{}/:?\"<>|").find(c) != std::string_view::npos)
-            continue;
-        out += c;
-        space = false;
+        dropped = false;
+        for (const char p : plain)
+        {
+            const auto byte = static_cast<unsigned char>(p);
+            if (byte < 0x20 || byte == 0x7F || p == ' ')
+            {
+                if (!space)
+                    out += ' ';
+                space = true;
+                continue;
+            }
+            if (std::string_view("\\~#*{}/:?\"<>|").find(p) != std::string_view::npos)
+                continue;
+            out += p;
+            space = false;
+        }
     }
     // FAT drops dots and spaces at a name's end, and a dot first hides a file from the scan
     while (!out.empty() && (out.back() == ' ' || out.back() == '.'))

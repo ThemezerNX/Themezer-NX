@@ -118,8 +118,9 @@ std::string queuedMessage(size_t count)
                count);
 }
 
-// Where a download is kept: a pack's themes in the pack's folder (the one on the SD card already, else one named as
-// Themezer names the pack's zip), splashes in Splashes, the rest in /Themes/ThemezerNX. Main thread.
+// Where a download is kept: a pack's themes in the pack's folder (the one on the SD card already when its name is
+// ASCII, else one named as Themezer-NX names the pack's zip), splashes in Splashes, the rest in /Themes/ThemezerNX.
+// Main thread.
 std::string folderFor(const Item& item)
 {
     const std::string root = "/Themes/ThemezerNX";
@@ -127,7 +128,9 @@ std::string folderFor(const Item& item)
         return root + "/Splashes";
     if (item.packId.empty())
         return root;
-    if (const local::Pack* pack = local::Library::get().findPackById(item.packId))
+    // the console can't make a file in a folder with most other characters in its name (names::safe)
+    const local::Pack* pack = local::Library::get().findPackById(item.packId);
+    if (pack && names::ascii(pack->dir))
         return pack->dir;
     return root + "/" + names::packFolder(item.packName, item.packCreator, item.packId);
 }
@@ -332,6 +335,7 @@ void runUpdates(std::vector<itemupdates::Plan> plans, size_t count, bool install
                     const std::string folder = step.folder.empty()
                                                    ? others.front().substr(0, others.front().rfind('/'))
                                                    : outdated::rebased(step.folder, result.moves);
+                    mkdir(folder.c_str(), 0777); // a pack's ASCII-named folder, new (itemupdates::plan)
                     const std::string final = folder + "/" + leafOf(*staged);
                     std::vector<std::string> replaced;
                     std::optional<themezer::Error> putError;

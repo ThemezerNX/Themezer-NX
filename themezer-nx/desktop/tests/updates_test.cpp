@@ -401,6 +401,64 @@ void plainIds()
            read(taken) == "website");
 }
 
+// A pack's folder and a theme's with a name the console can't make files in (names::ascii): found by their IDs as
+// before, their updates go to Themezer-NX's ASCII-named folders, and the old folder isn't renamed.
+std::vector<themezer::Item> unicodeAnswer(const outdated::Query& query)
+{
+    using themezer::Kind;
+    if (query.key == "P2132E")
+    {
+        themezer::Item pack = item(Kind::Packs, "2132E", "\u5361\u63D0\u5E0C\u5A05Cartethyia", "Floating_Dreams");
+        pack.themes = {item(Kind::Themes, "2132F", "Cartethyia", "Floating_Dreams", 0)};
+        return {pack};
+    }
+    if (query.key == "T1F3A8")
+        return {item(Kind::Themes, "1F3A8", "Black Clover \U0001F340", "IAmSoGood", 0)};
+    if (query.key == "S19D09")
+        return {item(Kind::Splashes, "19D09", "\u9ED1\u7816\u4E86", "Soos")};
+    return {};
+}
+
+void unicodeFolders()
+{
+    using themezer::Kind;
+    fresh();
+    const std::string dir = "/Themes/ThemezerNX/\u5361\u63D0\u5E0C\u5A05Cartethyia by Floating_Dreams (Themezer-2132E)";
+    const std::string inPack = dir + "/Cartethyia by Floating_Dreams (Home Menu) (Themezer-2132F).nxtheme";
+    const std::string loose = "/Themes/\uC6B0\uB9AC/Black Clover by IAmSoGood (Home Menu) (Themezer-1F3A8).nxtheme";
+    const std::string splash = "/Themes/\u58C1\u7EB8/\u9ED1\u7816\u4E86 by Soos (Themezer-19D09).bmp";
+    sdEntries = {entry(library::Kind::Theme, inPack, "2132F"), entry(library::Kind::Theme, loose, "1F3A8"),
+                 entry(library::Kind::Splash, splash, "19D09")};
+    local::Pack pack;
+    pack.dir = dir;
+    pack.themezerId = "2132E";
+    pack.themes = {0};
+    sdPacks = {pack};
+    local::Library::get().rescan();
+    answer = unicodeAnswer;
+    size_t newer = 0;
+    itemupdates::check([&](const std::expected<size_t, themezer::Error>& found) {
+        assert(found);
+        newer = *found;
+    });
+    assert(newer == 3);
+
+    const themezer::Item* found = itemupdates::find(Kind::Packs, "2132E");
+    const themezer::Item* theme = itemupdates::find(Kind::Themes, "1F3A8");
+    const themezer::Item* picture = itemupdates::find(Kind::Splashes, "19D09");
+    assert(found && theme && picture);
+    const auto plans = itemupdates::plan({*found, *theme, *picture});
+    assert(plans.size() == 3);
+    assert(plans[0].steps.size() == 1 && plans[0].steps[0].others == std::vector<std::string>{inPack});
+    assert(plans[0].steps[0].folder == "/Themes/ThemezerNX/_Cartethyia by Floating_Dreams (Themezer-2132E)");
+    assert(plans[0].rename.first.empty());
+    assert(plans[1].steps.size() == 1 && plans[1].steps[0].others == std::vector<std::string>{loose});
+    assert(plans[1].steps[0].folder == "/Themes/ThemezerNX");
+    assert(plans[1].steps[0].fallback == "Black Clover _ by IAmSoGood (Home Menu) (Themezer-1F3A8).nxtheme");
+    assert(plans[2].steps.size() == 1 && plans[2].steps[0].folder == "/Themes/ThemezerNX/Splashes");
+    assert(plans[2].steps[0].fallback == "_ by Soos (Themezer-19D09).bmp");
+}
+
 } // namespace
 
 int main()
@@ -408,8 +466,9 @@ int main()
     updates();
     v3Names();
     plainIds();
+    unicodeFolders();
     clear();
     std::puts("updates: old IDs mapped, a pack's folder and themes under old IDs, NX 3 names by kind letter, plain IDs, "
-              "collisions kept");
+              "collisions kept, folders with names the console can't use avoided");
     return 0;
 }
