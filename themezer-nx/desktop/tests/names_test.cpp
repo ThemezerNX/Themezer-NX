@@ -192,11 +192,19 @@ int main()
     assert(big.path(folder).empty());
 
     using tz::names::packPath;
-    assert(packPath("/Themes/My pack", "New", "Artist", "AF") == "/Themes/My pack");
-    const std::string compact = packPath("", std::string(250, 'p'), "Artist", "AF");
+    const std::vector<File> members{{"N", "A", 0, "2132F", false}};
+    assert(packPath("/Themes/My pack", "New", "Artist", "AF", members) == "/Themes/My pack");
+    const std::string compact = packPath("", std::string(250, 'p'), "Artist", "AF", members);
     assert(compact == folder + "/Pack (Themezer-AF)");
-    assert(packPath("/Themes/" + std::string(210, 'p'), "Short", "Artist", "AF") == compact);
+    assert(packPath("/Themes/" + std::string(210, 'p'), "Short", "Artist", "AF", members) == compact);
     assert(tz::names::parseFolder(compact.substr(folder.size() + 1), pack) && pack.id == "AF");
+
+    // Only the final marker determines whether a file is remote. Embedded IDs remain title text.
+    const char* remote = "My theme (Themezer-TAC) by A (Player Select) (THEMEZER REMOTE INSTALL) (2) (3).nxtheme";
+    is(file(remote), "My theme (Themezer-TAC)", "A", 4, "");
+    assert(!tz::names::idInFileName(remote) && plainId(remote) == remote);
+    is(file("Title (Themezer Remote Install).v1 by A (Home Menu) (Themezer-AC).nxtheme"),
+       "Title (Themezer Remote Install).v1", "A", 0, "AC");
 
     // One provenance reader, independent of case and copy suffixes; the last real tag wins.
     const auto last = tz::names::idInFileName("Old (Themezer-TABC) by me (tHeMeZeR-tDeF) (2).nxtheme");

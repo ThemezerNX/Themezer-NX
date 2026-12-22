@@ -7,6 +7,8 @@
 #include "domain/installed.hpp"
 #include "domain/installs.hpp"
 #include "services/updates.hpp"
+#include "services/item_updates.hpp"
+#include "services/local.hpp"
 #include "sys/files.hpp"
 #include "sys/jobs.hpp"
 #include "sys/log.hpp"
@@ -24,6 +26,7 @@ namespace
 {
 
 const std::string kDir = "/tmp/themezer-files-test";
+std::vector<library::Entry> scanEntries;
 std::string disposition;
 std::string failRename; // a rename to this path fails, as a power cut or a full card would make it
 
@@ -88,8 +91,23 @@ Response download(const std::string&, FILE* file, const CancelToken*, Progress*)
     return response;
 }
 } // namespace net
+namespace local
+{
+Library& Library::get()
+{
+    static Library library;
+    return library;
+}
+void Library::rescan(std::function<void()> then)
+{
+    entries_ = scanEntries;
+    if (then)
+        then();
+}
+} // namespace local
 namespace library
 {
+std::optional<int64_t> builtAt(const std::string&) { return std::nullopt; }
 // the file's contents stand for its fingerprint: empty when it isn't there
 std::string fingerprint(const std::string& path);
 } // namespace library
@@ -304,10 +322,10 @@ void testDownloads()
     assert(get(file.path(root, 2) + ".part") == "part" && get(file.path(root, 3) + ".old") == "old");
 
     // The final pack has much less space than the staging folder. Replace only a known old copy.
-    const std::string pack = names::packPath("", std::string(95, 'p'), "artist", "ABC");
-    assert(mkdir(pack.c_str(), 0755) == 0);
     auto update = item("1E93D", std::string(250, 'a'), 0);
     const auto change = update.fileName();
+    const std::string pack = names::packPath("", std::string(95, 'p'), "artist", "ABC", {change});
+    assert(mkdir(pack.c_str(), 0755) == 0);
     const auto legacy = pack + "/Old by me (Home Menu, JAG by Artist) (Themezer-T1E93D).nxtheme";
     put(legacy, "previous");
     put(change.path(pack), "unrelated");
@@ -329,6 +347,57 @@ void testDownloads()
     put(*placed, "previous");
     assert(apply(*placed).value() == *placed && get(*placed) == "theme with layout" && !exists(*placed + ".old"));
     std::puts("downloads: layout-free names, path limits, collisions and staged updates passed");
+}
+
+void testRemoteUpdates()
+{
+    const std::string root = "/Themes/ThemezerNX";
+    for (bool splash : {false, true})
+    {
+        fresh();
+        scanEntries.clear();
+        auto catalogue = item("AC", "New", splash ? -1 : 4);
+        catalogue.kind = splash ? themezer::Kind::Splashes : themezer::Kind::Themes;
+        catalogue.downloadUrl = "fixture";
+        auto remote = catalogue;
+        remote.remote = true;
+        remote.id = "R12345";
+        remote.name = "My theme (Themezer-AC)";
+        const auto first = remote.fileName().path(root);
+        const auto second = remote.fileName().path(root, 2);
+        const auto original = catalogue.fileName().path(root);
+        put(first, "remote");
+        put(second, "copy");
+        put(original, "old");
+        for (const auto& path : {first, second, original})
+        {
+            library::Entry entry;
+            entry.kind = splash ? library::Kind::Splash : library::Kind::Theme;
+            entry.path = path;
+            entry.fileName = path.substr(root.size() + 1);
+            names::Parts parts;
+            assert(names::parseFile(entry.fileName, parts));
+            entry.themezerId = parts.id;
+            scanEntries.push_back(entry);
+            assert(names::remoteInstall(entry.fileName) == (path != original));
+            assert(names::idInFileName(entry.fileName).has_value() == (path == original));
+            assert(parts.target == catalogue.target);
+            assert(parts.id == (path == original ? "AC" : ""));
+            assert(parts.name == (path == original ? catalogue.name : remote.name));
+        }
+        local::Library::get().rescan();
+        const auto plans = itemupdates::plan({catalogue});
+        assert(plans.size() == 1 && plans.front().steps.size() == 1);
+        const auto& step = plans.front().steps.front();
+        assert(step.others == std::vector<std::string>{original});
+        const std::string stage = "/switch/.themezer-nx/stage";
+        put(stage, "new");
+        std::vector<std::string> replaced;
+        auto placed = themezer::placeUpdate(stage, root, step.file, step.others, replaced);
+        assert(placed && *placed == original && get(original) == "new");
+        assert(get(first) == "remote" && get(second) == "copy");
+    }
+    std::puts("remote installs: catalogue updates spared both copies of the theme and splash");
 }
 
 void testInstaller()
@@ -530,6 +599,7 @@ int main()
     testWrite();
     testRemoveFolder();
     testDownloads();
+    testRemoteUpdates();
     testInstaller();
     testRecord();
     testConfig();

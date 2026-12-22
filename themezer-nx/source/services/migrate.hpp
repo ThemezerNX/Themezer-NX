@@ -21,6 +21,10 @@
 namespace tz::migrate
 {
 
+// A pack changing IDs, during migration or an update. A longer name needs a complete
+// check of the folder's contents on the SD card. Worker thread.
+bool renamePack(const std::string& from, const std::string& to);
+
 // Runs the migrations not in done, oldest first, each on a worker; finished gets the ID of each that is done, on the main
 // thread. One that can't be done now (offline) stops the rest until the next start. Runs again, on the main thread, after
 // the SD card is read again when something on it changed. Main thread, once the SD card is read.

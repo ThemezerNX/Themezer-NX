@@ -12,11 +12,13 @@
 #include "sys/log.hpp"
 #include "ui/overlays.hpp"
 
+#include <dirent.h>
 #include <unistd.h>
 
-#include <algorithm>
+#include <cerrno>
 #include <cstdio>
 #include <iterator>
+#include <memory>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -26,6 +28,48 @@
 
 namespace tz::migrate
 {
+
+bool renamePack(const std::string& from, const std::string& to)
+{
+    if (to.size() > names::kMaxFinal || !names::ascii(to))
+        return false;
+    if (to.size() > from.size())
+    {
+        // Check the actual tree after moving files. The scan omits hidden files, nested
+        // content and non-themes, and a skipped or colliding file still moves with its folder.
+        const size_t growth = to.size() - from.size();
+        std::vector<std::string> pending{from};
+        while (!pending.empty())
+        {
+            const std::string dir = std::move(pending.back());
+            pending.pop_back();
+            std::unique_ptr<DIR, decltype(&closedir)> handle(opendir(dir.c_str()), closedir);
+            if (!handle)
+                return false;
+            for (;;)
+            {
+                errno = 0;
+                const dirent* child = readdir(handle.get());
+                if (!child)
+                {
+                    if (errno != 0 || closedir(handle.release()) != 0)
+                        return false;
+                    break;
+                }
+                const std::string_view leaf = child->d_name;
+                if (leaf == "." || leaf == "..")
+                    continue;
+                if (dir.size() + 1 + leaf.size() + growth > names::kMaxFinal)
+                    return false;
+                if (child->d_type == DT_DIR)
+                    pending.push_back(dir + "/" + child->d_name);
+                else if (child->d_type != DT_REG)
+                    return false; // unknown type: can't rule out more descendants
+            }
+        }
+    }
+    return access(to.c_str(), F_OK) != 0 && errno == ENOENT && rename(from.c_str(), to.c_str()) == 0;
+}
 
 namespace
 {
@@ -112,18 +156,11 @@ void v3Names(std::function<void(bool done)> then)
                 const bool pack = item.kind == themezer::Kind::Packs;
                 const std::string to = pack ? dir + "/" + names::packFolder(item.name, item.creator, item.id)
                                             : item.fileName().path(dir);
-                if (to.empty() || to.size() > names::kMaxFinal || !names::ascii(to))
-                    continue;
-                // The themes were just fitted in the old folder. Keep it if a longer
-                // folder name would undo that work.
-                if (pack && to.size() > one.path.size() &&
-                    std::any_of(moves.begin(), moves.end(), [&](const auto& move) {
-                        return move.second.starts_with(one.path + "/") &&
-                               move.second.size() + to.size() - one.path.size() > names::kMaxFinal;
-                    }))
-                    continue;
-                // never in place of another file: with one of that name there, both stay as they are
-                if (access(to.c_str(), F_OK) == 0 || rename(one.path.c_str(), to.c_str()) != 0)
+                // A failed probe isn't permission to overwrite an existing file.
+                const bool moved = pack ? renamePack(one.path, to)
+                                        : !to.empty() && access(to.c_str(), F_OK) != 0 && errno == ENOENT &&
+                                              rename(one.path.c_str(), to.c_str()) == 0;
+                if (!moved)
                 {
                     log::info("Themezer-NX 3's names: %s stays as it is", one.path.c_str());
                     continue;

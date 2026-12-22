@@ -357,7 +357,7 @@ std::vector<Entry> scan()
     // only builds from after Themezer-NX 3.3's release have it, so an older one stays unknown
     for (Entry& entry : out)
     {
-        if (entry.kind == Kind::Theme && entry.themezerId.empty())
+        if (entry.kind == Kind::Theme && entry.themezerId.empty() && !names::remoteInstall(entry.fileName))
             entry.themezerId = outdated::idOfId(idText(entry.path));
     }
     return out;

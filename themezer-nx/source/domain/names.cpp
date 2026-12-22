@@ -54,12 +54,30 @@ bool lastGroup(std::string_view text, std::string_view& inside, size_t& start)
     return true;
 }
 
+std::string_view withoutCopies(std::string_view text)
+{
+    std::string_view inside;
+    size_t start = 0;
+    while (lastGroup(text, inside, start) && !inside.empty() &&
+           inside.find_first_not_of("0123456789") == std::string_view::npos)
+        text = text.substr(0, start);
+    return text;
+}
+
 std::string lower(std::string_view text)
 {
     std::string out(text);
     for (char& c : out)
         c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return out;
+}
+
+// Called after stripping any copy numbers, before looking for IDs in user-supplied text.
+size_t remoteMarker(std::string_view text)
+{
+    std::string_view inside;
+    size_t start = 0;
+    return lastGroup(text, inside, start) && lower(inside) == "themezer remote install" ? start : std::string_view::npos;
 }
 
 // The character starting at text[at], at moved past it; a byte that doesn't start one in UTF-8 is 0xFFFD.
@@ -162,9 +180,18 @@ int target(std::string_view label)
     return -1;
 }
 
+bool remoteInstall(std::string_view fileName)
+{
+    // idInFileName also takes stems and folder names. A dot in a title isn't an extension.
+    const auto rest = fileName.ends_with(')') ? fileName : stem(fileName);
+    return remoteMarker(withoutCopies(rest)) != std::string_view::npos;
+}
+
 std::optional<FileId> idInFileName(std::string_view fileName)
 {
     fileName = fileName.substr(fileName.find_last_of("/\\") + 1);
+    if (remoteInstall(fileName))
+        return std::nullopt;
     const std::string lowered = lower(fileName);
     std::optional<FileId> found;
     for (size_t at = lowered.find("(themezer-"); at != std::string::npos; at = lowered.find("(themezer-", at + 1))
@@ -196,24 +223,20 @@ bool fromThemezer(std::string_view fileName)
 bool parseFile(std::string_view fileName, Parts& parts)
 {
     parts = {};
-    std::string_view rest = stem(fileName);
+    std::string_view rest = withoutCopies(stem(fileName));
     std::string_view inside;
     size_t start = 0;
-    // A copy suffix is not an ID, for the older NX names either.
-    while (lastGroup(rest, inside, start) && !inside.empty() &&
-           inside.find_first_not_of("0123456789") == std::string_view::npos)
-        rest = rest.substr(0, start);
     bool themezers = false;
-    if (auto id = idInFileName(rest))
+    if (const auto marker = remoteMarker(rest); marker != std::string_view::npos)
+    {
+        themezers = true;
+        rest = rest.substr(0, marker);
+    }
+    else if (auto id = idInFileName(rest))
     {
         themezers = true;
         parts.id = id->id;
         rest = rest.substr(0, id->start);
-    }
-    else if (lastGroup(rest, inside, start) && lower(inside) == "themezer remote install")
-    {
-        themezers = true;
-        rest = rest.substr(0, start);
     }
     // Themezer-NX's: "(Home Menu-1E93D)", "(splash-1EB6B)", "(remote-splash-<Quick ID>)"
     if (!themezers && lastGroup(rest, inside, start))
@@ -377,24 +400,28 @@ std::string shortPackFolder(std::string_view id)
     return "Pack (Themezer-" + std::string(id) + ")";
 }
 
-std::string packPath(const std::string& existing, std::string_view name, std::string_view author, std::string_view id)
+std::string packPath(const std::string& existing, std::string_view name, std::string_view author, std::string_view id,
+                     const std::vector<File>& members)
 {
-    // One folder for all members, even the longest target, with room for an ID and a copy number.
-    constexpr size_t reserve = std::string_view("/_ by _ (Player Select) (Themezer-FFFFFFFFFFFFFFFF) (99).nxtheme").size();
-    constexpr size_t limit = kMaxFinal - reserve;
-    if (!hex(id))
+    if (!hex(id) || members.empty())
         return {};
-    if (!existing.empty() && ascii(existing) && existing.size() <= limit)
+    // Use the same fit check as a standalone update, including the largest collision suffix.
+    const auto fits = [&](const std::string& folder) {
+        return std::all_of(members.begin(), members.end(), [&](const File& member) {
+            return !member.path(folder, 99).empty();
+        });
+    };
+    if (fits(existing))
         return existing;
     const std::string root = "/Themes/ThemezerNX/";
-    if (existing.size() <= limit)
+    if (existing.empty() || !ascii(existing))
     {
         const std::string folder = root + packFolder(name, author, id);
-        if (folder.size() <= limit)
+        if (fits(folder))
             return folder;
     }
     const std::string shortPath = root + shortPackFolder(id);
-    return shortPath.size() <= limit ? shortPath : std::string();
+    return fits(shortPath) ? shortPath : std::string();
 }
 
 std::string plainId(std::string_view name)

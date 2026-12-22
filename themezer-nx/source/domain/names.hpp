@@ -15,6 +15,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace tz::names
 {
@@ -26,6 +27,8 @@ struct FileId
 };
 std::optional<FileId> idInFileName(std::string_view fileName);
 bool fromThemezer(std::string_view fileName);
+// A trailing remote marker takes precedence over any catalogue ID in the title or author.
+bool remoteInstall(std::string_view fileName);
 
 struct Parts
 {
@@ -74,7 +77,8 @@ struct File
 
 // A shared folder for all members. A very deep or long path gets a stable folder by pack ID.
 std::string shortPackFolder(std::string_view id);
-std::string packPath(const std::string& existing, std::string_view name, std::string_view author, std::string_view id);
+std::string packPath(const std::string& existing, std::string_view name, std::string_view author, std::string_view id,
+                     const std::vector<File>& members);
 std::string packFolder(std::string_view name, std::string_view author, std::string_view id);
 // A file's or folder's name (not a path) with the letter dropped from its Themezer ID: "(Themezer-T1E93D)" is
 // "(Themezer-1E93D)", the rest of the name as it was. A name without one, or with a remote install's "R" code (not an

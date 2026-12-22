@@ -86,6 +86,21 @@ struct Item
     {
         return {name, creator, target, remote ? std::string() : id, kind == Kind::Splashes};
     }
+
+    // Decide once for the whole pack, including members already on the card. A single
+    // theme opened outside the pack only has its own metadata.
+    std::string packPath(const std::string& existing) const
+    {
+        if (kind != Kind::Packs)
+            return names::packPath(existing, packName, packCreator, packId, {fileName()});
+        std::vector<names::File> members;
+        for (const Item& theme : themes)
+        {
+            if (!theme.id.empty() && !theme.downloadUrl.empty())
+                members.push_back(theme.fileName());
+        }
+        return names::packPath(existing, name, creator, id, members);
+    }
 };
 
 // Whether an item answers the question asked by this key ("T1E93D"): its kind is the key's letter. The canonical ID

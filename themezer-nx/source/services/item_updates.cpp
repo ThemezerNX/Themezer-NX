@@ -165,7 +165,7 @@ Step stepFor(const themezer::Item& item, std::string folder, const std::vector<c
         {
             names::Parts pack;
             if (names::ascii(dir) && item.kind == themezer::Kind::Themes && names::parseFolder(leaf(dir), pack))
-                step.folder = names::packPath(dir, pack.name, pack.author, pack.id);
+                step.folder = names::packPath(dir, pack.name, pack.author, pack.id, {step.file});
             else
                 step.folder = item.kind == themezer::Kind::Splashes ? "/Themes/ThemezerNX/Splashes"
                                                                     : "/Themes/ThemezerNX";
@@ -344,7 +344,7 @@ std::vector<Plan> plan(const std::vector<themezer::Item>& wanted)
                 log::info("Item updates: %s has no folder on the SD card", one.key.c_str());
                 continue;
             }
-            const std::string into = names::packPath(folder->dir, item.name, item.creator, item.id);
+            const std::string into = item.packPath(folder->dir);
             if (into.empty())
                 continue;
             for (const themezer::Item& theme : item.themes)

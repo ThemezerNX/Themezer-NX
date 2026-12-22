@@ -14,6 +14,7 @@
 #include "scenes/local_pack.hpp"
 #include "services/item_updates.hpp"
 #include "services/local.hpp"
+#include "services/migrate.hpp"
 #include "services/updates.hpp"
 #include "scenes/details.hpp"
 #include "scenes/frame.hpp"
@@ -124,10 +125,11 @@ std::string folderFor(const Item& item)
     const std::string root = "/Themes/ThemezerNX";
     if (item.kind == themezer::Kind::Splashes)
         return root + "/Splashes";
-    if (item.packId.empty())
+    const std::string& id = item.kind == themezer::Kind::Packs ? item.id : item.packId;
+    if (id.empty())
         return root;
-    const local::Pack* pack = local::Library::get().findPackById(item.packId);
-    return names::packPath(pack ? pack->dir : "", item.packName, item.packCreator, item.packId);
+    const local::Pack* pack = local::Library::get().findPackById(id);
+    return item.packPath(pack ? pack->dir : "");
 }
 
 // The item's file on the SD card already, wherever it is and whatever it's called (downloaded here, or from the
@@ -154,17 +156,17 @@ void runPackDownloads(const Item& pack, std::vector<int> chosen, bool queue, boo
 {
     auto themes = std::make_shared<std::vector<Item>>(pack.themes);
     // what's there already, and where the rest go: the Library is the main thread's
-    std::vector<std::string> there, folders;
+    const std::string folder = folderFor(pack);
+    std::vector<std::string> there;
     for (int index : chosen)
     {
         const Item& theme = (*themes)[static_cast<size_t>(index)];
         there.push_back(onSdCard(theme));
-        folders.push_back(folderFor(theme));
     }
     auto overlay = ui::ProgressOverlay::start<PackResult>(
         {queue ? trf("Installing {}", pack.name) : trf("Downloading {}", pack.name), true,
          accentOf(themezer::Kind::Packs).solid},
-        [themes, chosen, save, there, folders](ui::TaskProgress& progress, const CancelToken& token) {
+        [themes, chosen, save, there, folder](ui::TaskProgress& progress, const CancelToken& token) {
             PackResult result;
             const int total = static_cast<int>(chosen.size());
             for (int i = 0; i < total; ++i)
@@ -178,8 +180,8 @@ void runPackDownloads(const Item& pack, std::vector<int> chosen, bool queue, boo
                 std::expected<void, themezer::Error> done;
                 if (path.empty() && save)
                 {
-                    auto saved = themezer::downloadInto(theme.downloadUrl, folders[static_cast<size_t>(i)],
-                                                        theme.fileName(), token, &progress.download);
+                    auto saved = themezer::downloadInto(theme.downloadUrl, folder, theme.fileName(), token,
+                                                        &progress.download);
                     if (saved)
                         path = *saved;
                     else
@@ -344,8 +346,7 @@ void runUpdates(std::vector<itemupdates::Plan> plans, size_t count, bool install
                     else
                         log::info("Item updates: %s stays in its folder", from.c_str());
                 }
-                if (const auto& [from, to] = plan.rename;
-                    !from.empty() && access(to.c_str(), F_OK) != 0 && rename(from.c_str(), to.c_str()) == 0)
+                if (const auto& [from, to] = plan.rename; !from.empty() && migrate::renamePack(from, to))
                     result.moves.emplace_back(from, to);
                 result.keys.push_back(plan.key);
             }

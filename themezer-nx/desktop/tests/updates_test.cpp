@@ -350,6 +350,71 @@ void v3Names()
         assert(from != colliding && from != wrongKind);
 }
 
+void packGrowth()
+{
+    using themezer::Kind;
+    fresh();
+    const std::string root = "/Themes/ThemezerNX/";
+    const std::string dir = root + "A by B (1B18)";
+    const std::string title(50, 'P');
+    const std::string to = root + names::packFolder(title, "Artist", "1E93C");
+    const std::string old = dir + "/A by B (Home Menu-25AD).nxtheme";
+    const std::string suffix = " by A (Home Menu) (Themezer-BC).nxtheme";
+    const std::string leaf = "/" + std::string(210 - dir.size() - 1 - suffix.size(), 'x') + suffix;
+    assert(dir.size() + leaf.size() == 210 && to.size() + leaf.size() == 274);
+    mkdir(dir.c_str(), 0755);
+    make(old);
+    make(dir + leaf, "unchanged");
+    sdEntries = {entry(library::Kind::Theme, old, "25AD", true), entry(library::Kind::Theme, dir + leaf, "BC")};
+    local::Pack pack;
+    pack.dir = dir;
+    pack.themezerId = "1B18";
+    pack.themes = {0, 1};
+    pack.v3Name = true;
+    sdPacks = {pack};
+    local::Library::get().rescan();
+    answer = [](const outdated::Query& query) -> std::vector<themezer::Item> {
+        if (query.key == "P1B18")
+            return {item(Kind::Packs, "1E93C", std::string(50, 'P'), "Artist")};
+        return v3Answer(query);
+    };
+    migrate::run({"plain-ids"}, [](const char*) {}, [] {});
+    assert(exists(dir + "/Forest by soulsart (Home Menu) (Themezer-196D9).nxtheme"));
+    assert(!exists(to) && read(dir + leaf) == "unchanged");
+
+    // A skipped v3 file, or one whose new name was already taken, still travels with the folder.
+    for (const std::string id : {"3C", "4D"})
+    {
+        fresh();
+        mkdir(dir.c_str(), 0755);
+        const auto longOld = dir + "/" + std::string(135, 'x') + " by me (Home Menu-" + id + ").nxtheme";
+        const auto taken = dir + "/Moss by me (Home Menu) (Themezer-4E).nxtheme";
+        make(longOld, "previous");
+        make(taken, "existing");
+        sdEntries = {entry(library::Kind::Theme, longOld, id, true), entry(library::Kind::Theme, taken, "4E")};
+        local::Library::get().rescan();
+        migrate::run({"plain-ids"}, [](const char*) {}, [] {});
+        assert(!exists(to) && read(longOld) == "previous" && read(taken) == "existing");
+    }
+
+    // Hidden descendants outside the scan count too. Unknown entry types block growth.
+    fresh();
+    mkdir(dir.c_str(), 0755);
+    const std::string hidden = "/.other";
+    mkdir((dir + hidden).c_str(), 0755);
+    const std::string exact = hidden + "/" + std::string(names::kMaxFinal - to.size() - hidden.size() - 1, 'z');
+    make(dir + exact, "fits");
+    make(dir + exact + "x", "over");
+    assert(!migrate::renamePack(dir, to) && read(dir + exact + "x") == "over");
+    assert(unlink((dir + exact + "x").c_str()) == 0);
+    const std::string special = dir + hidden + "/pipe";
+    assert(mkfifo(testSd(special.c_str()), 0600) == 0);
+    assert(!migrate::renamePack(dir, to) && exists(special));
+    assert(unlink(special.c_str()) == 0);
+    assert(migrate::renamePack(dir, to) && read(to + exact) == "fits");
+    std::puts("pack migration: unchanged, skipped, colliding and hidden entries checked before growth");
+}
+
 void plainIds()
 {
     fresh();
@@ -469,6 +534,43 @@ void unicodeFolders()
     local::Library::get().rescan();
     const auto custom = itemupdates::plan({*found});
     assert(custom.size() == 1 && custom[0].steps[0].folder == sdPacks[0].dir && custom[0].rename.first.empty());
+    const std::string tag = " (Themezer-2132E)";
+    const std::string parent = "/Themes/ThemezerNX/";
+    const std::string existing = parent + std::string(175 - parent.size() - tag.size(), 'p') + tag;
+    auto member = item(Kind::Themes, "2132F", "N", "A", 0);
+    member.packId = found->id;
+    member.packName = found->name;
+    member.packCreator = found->creator;
+    const auto path = member.fileName().path(existing, 99);
+    assert(existing.size() == 175 && path.size() + 5 == 229);
+    assert(mkdir(existing.c_str(), 0755) == 0);
+    make(path, "old");
+    sdEntries = {entry(library::Kind::Theme, path, "2132F")};
+    sdPacks[0].dir = existing;
+    local::Library::get().rescan();
+    auto mixed = *found;
+    mixed.themes = {member, item(Kind::Themes, "21330", "M", "B", 4)};
+    const auto standalone = itemupdates::plan({member});
+    assert(member.packPath(existing) == existing && mixed.packPath(existing) == existing);
+    const auto together = itemupdates::plan({mixed});
+    assert(standalone.size() == 1 && standalone[0].steps.size() == 1 && standalone[0].steps[0].others.size() == 1);
+    assert(together.size() == 1 && together[0].steps.size() == 2);
+    assert(standalone[0].steps[0].folder.empty() && standalone[0].steps[0].others.front() == path);
+    assert(together[0].steps[0].folder == existing && together[0].steps[1].folder == existing);
+
+    // The existing member fits, but the new one cannot even fit its fixed fields and a copy suffix.
+    // Download and update must agree on one short folder for the whole pack.
+    const std::string compact = "/Themes/ThemezerNX/Pack (Themezer-2132E)";
+    mixed.themes[1].id = "0123456789ABCDEF";
+    assert(mixed.themes[1].fileName().path(existing, 99).empty());
+    assert(mixed.packPath(existing) == compact);
+    const auto moved = itemupdates::plan({mixed});
+    assert(moved.size() == 1 && moved[0].steps.size() == 2);
+    assert(moved[0].steps[0].folder == compact && moved[0].steps[1].folder == compact);
+    assert(moved[0].steps[0].others == std::vector<std::string>{path} && read(path) == "old");
+    assert(moved[0].steps[1].others.empty());
+    std::puts("pack placement: 175-byte folder kept for fitting members, shared fallback when one cannot fit");
+
     sdPacks[0].dir = "/Themes/" + std::string(185, 'p') + " (Themezer-2132E)";
     local::Library::get().rescan();
     auto deepPack = *found;
@@ -489,6 +591,7 @@ int main()
 {
     updates();
     v3Names();
+    packGrowth();
     plainIds();
     unicodeFolders();
     clear();
