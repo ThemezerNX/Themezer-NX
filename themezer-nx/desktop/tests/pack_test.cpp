@@ -187,7 +187,7 @@ static void checkPack(const Item& pack, const std::string& dir, size_t count, bo
     assert(readFile(dir + "/notes.txt") == "keep");
 }
 
-static std::expected<std::string, themezer::Error> updateMember()
+static std::expected<std::string, themezer::Error> updateMember(const std::string& expectedCopy = {})
 {
     auto& library = local::Library::get();
     bool checked = false;
@@ -201,6 +201,7 @@ static std::expected<std::string, themezer::Error> updateMember()
     assert(plans.size() == 1 && plans[0].steps.size() == 1);
     const auto& step = plans[0].steps.front();
     assert(step.others.size() == 1);
+    assert(expectedCopy.empty() || step.others.front() == expectedCopy);
     const auto stage = themezer::downloadInto(step.url, installs::temporaryFolder(), step.file, CancelToken{}, nullptr);
     assert(stage && readFile(*stage) == "updated");
     const auto& old = step.others.front();
@@ -266,6 +267,82 @@ static bool individualUpdates()
             ok = false;
     }
     return ok;
+}
+
+// Earlier collisions can disappear between a pack download and the next update.
+static bool numberedUpdate(size_t size, unsigned copy, bool keepStale)
+{
+    const auto pack = pairPack();
+    const auto dir = fixture(size);
+    const auto home = dir + "/N by A (Home Menu) (Themezer-2132F).nxtheme";
+    put(home, "original N");
+    const auto stem = [&](unsigned i) {
+        return dir + "/M by A (Player Select) (Themezer-21330)" + (i == 1 ? "" : " (" + std::to_string(i) + ")");
+    };
+    std::vector<std::string> stale;
+    for (unsigned i = 1; i < copy; ++i)
+    {
+        const auto base = stem(i);
+        const auto part = base + ".nxtheme.part";
+        stale.push_back(part.size() <= 240 ? part : base + ".part");
+        put(stale.back(), "interrupted");
+    }
+    const auto saved = save(pack);
+    const auto path = stem(copy) + ".nxtheme";
+    if (path.size() > 240)
+    {
+        assert(saved.failed == 1 && saved.firstError.kind == themezer::ErrorKind::Storage);
+        assert(calls.empty() && readFile(home) == "original N");
+        for (const auto& part : stale)
+            assert(readFile(part) == "interrupted");
+        checkPack(pack, dir, 1, false);
+        return true;
+    }
+    assert(!saved.failed && saved.done.size() == 2 && saved.done.back().second == path);
+    assert(readFile(path) == "21330" && calls == std::vector<std::string>{"21330"});
+    checkPack(pack, dir, 2, true);
+    for (const auto& part : stale)
+    {
+        assert(readFile(part) == "interrupted");
+        if (!keepStale)
+            assert(unlink(part.c_str()) == 0);
+    }
+
+    const auto backup = stem(copy) + ".old";
+    if (size == 188 && copy == 2)
+    {
+        assert(path.size() == 240 && backup.size() == 236);
+        // A collision on the known copy must block replacement, even when
+        // the unnumbered name is now free. Retry after removing the obstacle.
+        for (const auto& occupied : {backup, stem(copy) + ".part"})
+        {
+            put(occupied, "other");
+            const auto blocked = updateMember(path);
+            assert(!blocked && blocked.error().kind == themezer::ErrorKind::Storage);
+            assert(blocked.error().detail.starts_with(occupied));
+            assert(readFile(occupied) == "other" && readFile(path) == "21330");
+            assert(itemupdates::find(Kind::Themes, "21330"));
+            checkPack(pack, dir, 2, true);
+            assert(unlink(occupied.c_str()) == 0);
+        }
+        failRename = path;
+        const auto failed = updateMember(path);
+        assert(!failed && failRename.empty() && parts.back() == backup);
+        assert(readFile(path) == "21330" && access(backup.c_str(), F_OK) != 0);
+        checkPack(pack, dir, 2, true);
+    }
+    const auto placed = updateMember(path);
+    std::printf("numbered update: folder %zu copy %u stale %d: %s\n", size, copy, keepStale,
+                !placed ? placed.error().detail.c_str() : *placed == path ? "in place" : "moved");
+    if (!placed || *placed != path)
+        return false;
+    assert(readFile(home) == "original N" && readFile(path) == "updated");
+    assert(access(backup.c_str(), F_OK) != 0 && access((stem(1) + ".nxtheme").c_str(), F_OK) != 0);
+    assert(!itemupdates::find(Kind::Themes, "21330"));
+    for (const auto& part : stale)
+        assert(keepStale ? readFile(part) == "interrupted" : access(part.c_str(), F_OK) != 0);
+    checkPack(pack, dir, 2, true);
+    return true;
 }
 
 static void updateTitles()
@@ -336,9 +413,18 @@ static bool freshTitles()
 
 int main()
 {
+    bool numberedOk = numberedUpdate(189, 2, true) && numberedUpdate(188, 10, true);
+    for (bool keep : {true, false})
+    {
+        numberedOk &= numberedUpdate(188, 2, keep);
+        numberedOk &= numberedUpdate(188, 9, keep);
+        numberedOk &= numberedUpdate(187, 2, keep);
+        numberedOk &= numberedUpdate(187, 10, keep);
+        numberedOk &= numberedUpdate(187, 99, keep);
+    }
     const bool updated = individualUpdates();
     const bool titles = freshTitles();
-    if (!updated || !titles)
+    if (!numberedOk || !updated || !titles)
     {
         std::filesystem::remove_all(root);
         return 1;

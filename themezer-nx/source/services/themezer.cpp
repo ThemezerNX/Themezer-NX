@@ -521,15 +521,31 @@ std::expected<std::string, Error> destination(const std::string& folder, const n
             return outdated::samePath(path, other);
         });
     };
-    for (unsigned copy = 1; copy <= 99; ++copy)
+    // A previous download can have a numbered name long after the collision
+    // that caused it is gone. Match the complete generated path before trying
+    // any new name under the stricter replacement budget.
+    constexpr unsigned kMaxCopies = 99;
+    std::string preferred;
+    if (!fresh && !others.empty())
     {
-        // Keep a known download in place, even if its original .part used the short
-        // form. A new replacement destination still reserves the normal suffix space.
-        std::string path = file.path(folder, copy, true);
-        if (!fresh && !known(path))
-            path = file.path(folder, copy);
+        for (unsigned copy = 1; copy <= kMaxCopies; ++copy)
+        {
+            const auto saved = file.path(folder, copy, true);
+            if (saved.empty())
+                break;
+            if (known(saved))
+            {
+                preferred = saved;
+                break;
+            }
+        }
+    }
+    for (unsigned copy = 1; copy <= kMaxCopies; ++copy)
+    {
+        const auto path = preferred.empty() ? file.path(folder, copy, fresh) : preferred;
         if (path.empty())
             return std::unexpected(storageError(folder, ENAMETOOLONG));
+        const bool replacing = known(path);
         bool taken = false;
         const std::string backup = updates::itemBackup(path);
         for (const std::string& candidate : {path, partFor(path), backup})
@@ -540,9 +556,9 @@ std::expected<std::string, Error> destination(const std::string& folder, const n
                     continue;
                 return std::unexpected(storageError(candidate));
             }
-            if (candidate == path && known(path))
+            if (candidate == path && replacing)
                 continue;
-            if (known(path))
+            if (replacing)
                 return std::unexpected(storageError(candidate, EEXIST));
             taken = true;
             break;
