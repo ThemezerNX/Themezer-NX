@@ -7,6 +7,7 @@
 #include "domain/names.hpp"
 #include "libs/cJSON.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -474,14 +475,14 @@ std::optional<Error> downloadError(const net::Response& response)
 }
 
 // A download into part, on the SD card as it comes, not in memory: a splash's few MB in one piece weren't always
-// there in album mode. Its answer, with the body only of an error.
-std::expected<net::Response, Error> fetchTo(const std::string& url, const std::string& part, const CancelToken& token,
-                                            net::Progress* progress)
+// there in album mode.
+std::expected<void, Error> fetchTo(const std::string& url, const std::string& part, const CancelToken& token,
+                                   net::Progress* progress, bool exclusive = false)
 {
     if (auto error = makeFolders(part))
         return std::unexpected(std::move(*error));
     unsigned before = fsResult();
-    FILE* file = std::fopen(part.c_str(), "wb");
+    FILE* file = std::fopen(part.c_str(), exclusive ? "wbx" : "wb");
     if (!file)
         return std::unexpected(storageError(part, errno, "open", before)); // i18n: English
     before = fsResult();
@@ -500,13 +501,39 @@ std::expected<net::Response, Error> fetchTo(const std::string& url, const std::s
         unlink(part.c_str());
         return std::unexpected(std::move(*error));
     }
-    return response;
+    return {};
 }
 
-// The finished part in path's place.
-std::expected<void, Error> put(const std::string& part, const std::string& path)
+// A normalized or shortened name can already belong to another file, especially for remote
+// installs without an ID. Leave even interrupted transfers alone. Only ENOENT means free.
+std::expected<std::string, Error> destination(const std::string& folder, const names::File& file,
+                                              const std::vector<std::string>& others)
 {
-    return updates::replace(part, path); // which lets go of part when it can't
+    for (unsigned copy = 1; copy <= 99; ++copy)
+    {
+        const std::string path = file.path(folder, copy);
+        if (path.empty())
+            return std::unexpected(storageError(folder, ENAMETOOLONG));
+        bool taken = false;
+        for (const std::string& candidate : {path, path + ".part", path + ".old"})
+        {
+            if (access(candidate.c_str(), F_OK) != 0)
+            {
+                if (errno == ENOENT)
+                    continue;
+                return std::unexpected(storageError(candidate));
+            }
+            if (candidate == path && std::any_of(others.begin(), others.end(), [&](const std::string& other) {
+                    return outdated::samePath(path, other);
+                }))
+                continue;
+            taken = true;
+            break;
+        }
+        if (!taken)
+            return path;
+    }
+    return std::unexpected(storageError(folder, EEXIST));
 }
 
 } // namespace
@@ -517,25 +544,53 @@ std::expected<void, Error> download(const std::string& url, const std::string& p
     auto fetched = fetchTo(url, path + ".part", token, progress);
     if (!fetched)
         return std::unexpected(fetched.error());
-    return put(path + ".part", path);
+    return updates::replace(path + ".part", path);
 }
 
 std::expected<std::string, Error> downloadInto(const std::string& url, const std::string& folder,
-                                               const std::string& fallback, const CancelToken& token,
+                                               const names::File& file, const CancelToken& token,
                                                net::Progress* progress)
 {
-    const std::string part = folder + "/" + fallback + ".part";
-    auto fetched = fetchTo(url, part, token, progress);
-    if (!fetched)
+    auto path = destination(folder, file, {});
+    if (!path)
+        return path;
+    const std::string part = *path + ".part";
+    if (auto fetched = fetchTo(url, part, token, progress, true); !fetched)
         return std::unexpected(fetched.error());
-    // the name Themezer gives it, as on its website (without an ID's letter); the one made here when it gives none, or
-    // one of another kind
-    std::string name = names::plainId(names::fromDisposition(fetched->contentDisposition));
-    const std::string extension = fallback.substr(fallback.rfind('.'));
-    if (name.size() <= extension.size() || !name.ends_with(extension))
-        name = fallback;
-    const std::string path = folder + "/" + name;
-    if (auto put = themezer::put(part, path); !put)
+    // A new download never replaces a file. Check again after the network wait.
+    const bool exists = access(path->c_str(), F_OK) == 0;
+    const int check = exists ? EEXIST : errno;
+    const unsigned before = fsResult();
+    if (check != ENOENT || rename(part.c_str(), path->c_str()) != 0)
+    {
+        auto error = storageError(*path, check != ENOENT ? check : errno, "rename", before); // i18n: English
+        unlink(part.c_str());
+        return std::unexpected(error);
+    }
+    return path;
+}
+
+std::expected<std::string, Error> placeUpdate(const std::string& staged, const std::string& folder,
+                                              const names::File& file, const std::vector<std::string>& others,
+                                              std::vector<std::string>& replaced)
+{
+    auto path = destination(folder, file, others);
+    if (!path)
+    {
+        unlink(staged.c_str());
+        return path;
+    }
+    if (auto error = makeFolders(*path))
+    {
+        unlink(staged.c_str());
+        return std::unexpected(std::move(*error));
+    }
+    std::expected<void, Error> put;
+    outdated::replace(staged, *path, others, replaced, [&put](const std::string& from, const std::string& to) {
+        put = updates::replace(from, to);
+        return bool(put);
+    });
+    if (!put)
         return std::unexpected(put.error());
     return path;
 }

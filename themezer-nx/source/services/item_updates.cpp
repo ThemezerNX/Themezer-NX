@@ -157,14 +157,20 @@ std::vector<const library::Entry*> copies(const themezer::Item& item)
 
 Step stepFor(const themezer::Item& item, std::string folder, const std::vector<const library::Entry*>& files)
 {
-    Step step{keyOf(item), item.name, item.downloadUrl, std::move(folder), {}, {}};
-    // beside a copy in a folder the console can't make files in (names::ascii): in Themezer-NX's own instead
-    if (step.folder.empty() && !files.empty() && !names::ascii(parent(files.front()->path)))
-        step.folder = std::string(library::kRoot) +
-                      (item.kind == themezer::Kind::Splashes ? "/ThemezerNX/Splashes" : "/ThemezerNX");
-    step.fallback = item.kind == themezer::Kind::Splashes
-                        ? names::splashFile(item.name, item.creator, item.id)
-                        : names::themeFile(item.name, item.creator, item.target, item.layout, item.id);
+    Step step{keyOf(item), item.fileName(), item.downloadUrl, std::move(folder), {}};
+    if (step.folder.empty() && !files.empty())
+    {
+        const std::string dir = parent(files.front()->path);
+        if (step.file.path(dir, 99).empty())
+        {
+            names::Parts pack;
+            if (names::ascii(dir) && item.kind == themezer::Kind::Themes && names::parseFolder(leaf(dir), pack))
+                step.folder = names::packPath(dir, pack.name, pack.author, pack.id);
+            else
+                step.folder = item.kind == themezer::Kind::Splashes ? "/Themes/ThemezerNX/Splashes"
+                                                                    : "/Themes/ThemezerNX";
+        }
+    }
     for (const library::Entry* file : files)
         step.others.push_back(file->path);
     return step;
@@ -338,11 +344,9 @@ std::vector<Plan> plan(const std::vector<themezer::Item>& wanted)
                 log::info("Item updates: %s has no folder on the SD card", one.key.c_str());
                 continue;
             }
-            const std::string name = names::packFolder(item.name, item.creator, item.id);
-            // a folder the console can't make files in (names::ascii): the themes go to one named as Themezer-NX names
-            // the pack's, the old one left as it is
-            const bool usable = names::ascii(folder->dir);
-            const std::string into = usable ? folder->dir : std::string(library::kRoot) + "/ThemezerNX/" + name;
+            const std::string into = names::packPath(folder->dir, item.name, item.creator, item.id);
+            if (into.empty())
+                continue;
             for (const themezer::Item& theme : item.themes)
             {
                 if (theme.downloadUrl.empty() || theme.id.empty())
@@ -367,8 +371,26 @@ std::vector<Plan> plan(const std::vector<themezer::Item>& wanted)
                                                  parent(folder->dir) + "/" + leaf(entries[index].path));
                 }
             }
-            if (usable && !item.name.empty() && !item.creator.empty() && !outdated::samePath(name, leaf(folder->dir)))
-                one.rename = {folder->dir, parent(folder->dir) + "/" + name};
+            // Keep the user's folder unless the pack ID changed. Renaming the folder after
+            // placement must not push a member (including a numbered copy) over the limit.
+            if (into == folder->dir && !outdated::samePath(folder->themezerId, item.id))
+            {
+                const std::string prefix = parent(folder->dir) + "/";
+                std::string to = prefix + names::packFolder(item.name, item.creator, item.id);
+                size_t longest = 0;
+                for (const Step& step : one.steps)
+                    longest = std::max(longest, step.file.path(into).size() + 5); // " (99)"
+                for (size_t index : folder->themes)
+                {
+                    if (index < entries.size())
+                        longest = std::max(longest, entries[index].path.size());
+                }
+                const size_t room = names::kMaxFinal - std::min(longest, names::kMaxFinal);
+                if (to.size() > into.size() + room)
+                    to = prefix + names::shortPackFolder(item.id);
+                if (to.size() <= into.size() + room)
+                    one.rename = {into, to};
+            }
         }
         else
         {

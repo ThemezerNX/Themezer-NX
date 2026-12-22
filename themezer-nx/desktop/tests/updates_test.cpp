@@ -285,6 +285,10 @@ void updates()
     assert(packPlan.steps[1].key == "T2222" && packPlan.steps[1].others == std::vector<std::string>{kept});
     assert(packPlan.takeOut.empty());
     assert(packPlan.rename.first == dir && packPlan.rename.second == "/Themes/Pack by me (Themezer-1E93C)");
+    auto longer = *found;
+    longer.themes[0].name.assign(250, 'x');
+    const auto tight = itemupdates::plan({longer});
+    assert(tight[0].rename.second == "/Themes/Pack (Themezer-1E93C)");
     assert(itemupdates::describe(*found) == "Updated 2026-11-30");
     assert(plans[1].key == "T196D9" && plans[1].steps.size() == 1 &&
            plans[1].steps[0].others == std::vector<std::string>{loose});
@@ -335,7 +339,7 @@ void v3Names()
     assert(asked.size() == 1 && asked[0].size() == 4);
 
     // the same old ID as a theme and as a splash: each by its letter
-    assert(!exists(theme) && exists(root + "Forest by soulsart (Home Menu, JAG Layout by migush) (Themezer-196D9).nxtheme"));
+    assert(!exists(theme) && exists(root + "Forest by soulsart (Home Menu) (Themezer-196D9).nxtheme"));
     assert(!exists(splash) && exists(root + "Sky by me (Themezer-1EB6B).bmp"));
     // answered as another kind: stays
     assert(exists(wrongKind) && !exists(root + "Lake by me (Themezer-3D)"));
@@ -454,9 +458,29 @@ void unicodeFolders()
     assert(plans[0].rename.first.empty());
     assert(plans[1].steps.size() == 1 && plans[1].steps[0].others == std::vector<std::string>{loose});
     assert(plans[1].steps[0].folder == "/Themes/ThemezerNX");
-    assert(plans[1].steps[0].fallback == "Black Clover _ by IAmSoGood (Home Menu) (Themezer-1F3A8).nxtheme");
+    assert(plans[1].steps[0].file.path(plans[1].steps[0].folder) ==
+           "/Themes/ThemezerNX/Black Clover _ by IAmSoGood (Home Menu) (Themezer-1F3A8).nxtheme");
     assert(plans[2].steps.size() == 1 && plans[2].steps[0].folder == "/Themes/ThemezerNX/Splashes");
-    assert(plans[2].steps[0].fallback == "_ by Soos (Themezer-19D09).bmp");
+    assert(plans[2].steps[0].file.path(plans[2].steps[0].folder) ==
+           "/Themes/ThemezerNX/Splashes/_ by Soos (Themezer-19D09).bmp");
+
+    // Reuse a custom folder for this ID. A deep pack gets one compact destination for every member.
+    sdPacks[0].dir = "/Themes/Custom (Themezer-2132E)";
+    local::Library::get().rescan();
+    const auto custom = itemupdates::plan({*found});
+    assert(custom.size() == 1 && custom[0].steps[0].folder == sdPacks[0].dir && custom[0].rename.first.empty());
+    sdPacks[0].dir = "/Themes/" + std::string(185, 'p') + " (Themezer-2132E)";
+    local::Library::get().rescan();
+    auto deepPack = *found;
+    deepPack.themes.push_back(item(Kind::Themes, "21330", std::string(300, 'x'), "Artist", 4));
+    const auto deep = itemupdates::plan({deepPack});
+    assert(deep.size() == 1 && deep[0].steps.size() == 2 && deep[0].rename.first.empty());
+    for (const auto& step : deep[0].steps)
+    {
+        assert(step.folder == "/Themes/ThemezerNX/Pack (Themezer-2132E)");
+        const auto path = step.file.path(step.folder);
+        assert(!path.empty() && path.size() + 5 <= 240);
+    }
 }
 
 } // namespace

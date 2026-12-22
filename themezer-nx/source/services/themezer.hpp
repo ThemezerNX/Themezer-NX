@@ -5,6 +5,7 @@
 
 #include "core/strings.hpp"
 #include "domain/outdated.hpp"
+#include "domain/names.hpp"
 #include "domain/error.hpp"
 #include "sys/jobs.hpp"
 #include "sys/net.hpp"
@@ -80,6 +81,11 @@ struct Item
     std::string packCreator;
     // A remote install (a temporary ID for a file somewhere else): only its name, author, date, target and download.
     bool remote = false;
+
+    names::File fileName() const
+    {
+        return {name, creator, target, remote ? std::string() : id, kind == Kind::Splashes};
+    }
 };
 
 // Whether an item answers the question asked by this key ("T1E93D"): its kind is the key's letter. The canonical ID
@@ -172,11 +178,15 @@ std::expected<std::vector<Newer>, Error> checkUpdates(const std::vector<outdated
 // Downloads an item's file to path (its folder made first).
 std::expected<void, Error> download(const std::string& url, const std::string& path, const CancelToken& token,
                                     net::Progress* progress);
-// The same into folder, under the name Themezer gives it (its Content-Disposition, as the website's downloads have),
-// else fallback. Where it went.
+// The catalogue supplies the name even when the response suggests a different one.
 std::expected<std::string, Error> downloadInto(const std::string& url, const std::string& folder,
-                                               const std::string& fallback, const CancelToken& token,
+                                               const names::File& file, const CancelToken& token,
                                                net::Progress* progress);
+
+// Refit the name in the real folder. Only the known copies may be replaced.
+std::expected<std::string, Error> placeUpdate(const std::string& staged, const std::string& folder,
+                                              const names::File& file, const std::vector<std::string>& others,
+                                              std::vector<std::string>& replaced);
 
 // The date of an ISO 8601 time: "2026-10-21".
 std::string dateOf(const std::string& iso);

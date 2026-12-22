@@ -14,6 +14,7 @@
 
 #include <unistd.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <iterator>
 #include <set>
@@ -36,16 +37,6 @@ struct Old
     std::string id;
     std::string path;
 };
-
-// The name Themezer gives the item, for its file or its pack's folder
-std::string nameOf(const themezer::Item& item)
-{
-    if (item.kind == themezer::Kind::Packs)
-        return names::packFolder(item.name, item.creator, item.id);
-    if (item.kind == themezer::Kind::Splashes)
-        return names::splashFile(item.name, item.creator, item.id);
-    return names::themeFile(item.name, item.creator, item.target, item.layout, item.id);
-}
 
 // After a migration renamed files and folders, from and to in order: what was queued from them or installed from them
 // follows them, and the SD card is read again before then. Main thread.
@@ -116,7 +107,21 @@ void v3Names(std::function<void(bool done)> then)
                 const auto at = current.find(key);
                 if (at == current.end() || twice.count(key) > 0)
                     continue;
-                const std::string to = one.path.substr(0, one.path.rfind('/') + 1) + nameOf(*at->second);
+                const themezer::Item& item = *at->second;
+                const std::string dir = one.path.substr(0, one.path.rfind('/'));
+                const bool pack = item.kind == themezer::Kind::Packs;
+                const std::string to = pack ? dir + "/" + names::packFolder(item.name, item.creator, item.id)
+                                            : item.fileName().path(dir);
+                if (to.empty() || to.size() > names::kMaxFinal || !names::ascii(to))
+                    continue;
+                // The themes were just fitted in the old folder. Keep it if a longer
+                // folder name would undo that work.
+                if (pack && to.size() > one.path.size() &&
+                    std::any_of(moves.begin(), moves.end(), [&](const auto& move) {
+                        return move.second.starts_with(one.path + "/") &&
+                               move.second.size() + to.size() - one.path.size() > names::kMaxFinal;
+                    }))
+                    continue;
                 // never in place of another file: with one of that name there, both stay as they are
                 if (access(to.c_str(), F_OK) == 0 || rename(one.path.c_str(), to.c_str()) != 0)
                 {

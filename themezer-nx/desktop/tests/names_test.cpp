@@ -32,7 +32,8 @@ void is(const tz::names::Parts& parts, const char* name, const char* author, int
 
 int main()
 {
-    using tz::names::fromDisposition;
+    using tz::names::File;
+    const auto leaf = [](const File& name) { return name.path("/Themes").substr(8); };
 
     is(file("Assassin's Creed Odyssey by migush (Home Menu, JAG Layout by migush) (Themezer-TE204).nxtheme"),
        "Assassin's Creed Odyssey", "migush", 0, "E204");
@@ -86,21 +87,8 @@ int main()
     assert(tz::names::parseFolder("Pixel Forest by soulsart (1E93C)", pack) && pack.v3Name);
     assert(tz::names::parseFolder("Pixel Forest by soulsart (Themezer-P1E93C)", pack) && !pack.v3Name);
 
-    // Content-Disposition, plain and RFC 5987, and what the SD card can't hold
-    assert(fromDisposition("attachment; filename=\"BotW Forest by migush (Home Menu, JAG Layout by migush) "
-                           "(Themezer-TE205).nxtheme\"") ==
-           "BotW Forest by migush (Home Menu, JAG Layout by migush) (Themezer-TE205).nxtheme");
-    assert(fromDisposition("attachment; filename*=UTF-8''%E3%81%95%E3%81%8F%E3%82%89%20by%20Me%20(Themezer-S1).bmp") ==
-           "_ by Me (Themezer-S1).bmp");
-    // a plain filename= in Latin-1: its byte isn't UTF-8
-    assert(fromDisposition("attachment; filename=\"Pok\xE9mon by me (Themezer-123D3).nxtheme\"") ==
-           "Pok_mon by me (Themezer-123D3).nxtheme");
-    assert(fromDisposition("attachment; FILENAME=a.bmp; size=3") == "a.bmp");
-    assert(fromDisposition("attachment; filename=\"../../evil:name?.nxtheme\"") == "evilname.nxtheme");
-    assert(fromDisposition("inline") == "");
-
-    is(file(tz::names::themeFile("Forest", "soulsart", 1, "", "1E93E").c_str()), "Forest", "soulsart", 1, "1E93E");
-    is(file(tz::names::splashFile("cat", "me", "1EB6B").c_str()), "cat", "me", -1, "1EB6B");
+    is(file(leaf({"Forest", "soulsart", 1, "1E93E", false}).c_str()), "Forest", "soulsart", 1, "1E93E");
+    is(file(leaf({"cat", "me", -1, "1EB6B", true}).c_str()), "cat", "me", -1, "1EB6B");
     assert(tz::names::parseFolder(tz::names::packFolder("Pixel Forest", "soulsart", "1E93C"), pack));
     is(pack, "Pixel Forest", "soulsart", -1, "1E93C");
 
@@ -118,11 +106,8 @@ int main()
            "Yoshi by Nintendo (Player Select) (Themezer Remote Install).nxtheme");
     assert(plainId("Far by Away (remote-splash-R12AB).bmp") == "Far by Away (remote-splash-R12AB).bmp");
     assert(plainId("cool theme.nxtheme") == "cool theme.nxtheme");
-    assert(tz::names::themeFile("Forest", "soulsart", 1, "", "1E93E") == "Forest by soulsart (Lockscreen) (Themezer-1E93E).nxtheme");
-    // the layout after the part, as the server's contract has it ("downloads switch theme")
-    assert(tz::names::themeFile("Midnight Home", "seed-owner", 0, "Minimal Home by seed-admin", "T1") ==
-           "Midnight Home by seed-owner (Home Menu, Minimal Home by seed-admin) (Themezer-T1).nxtheme");
-    assert(tz::names::splashFile("cat", "me", "1EB6B") == "cat by me (Themezer-1EB6B).bmp");
+    assert(leaf({"Forest", "soulsart", 1, "1E93E", false}) == "Forest by soulsart (Lockscreen) (Themezer-1E93E).nxtheme");
+    assert(leaf({"cat", "me", -1, "1EB6B", true}) == "cat by me (Themezer-1EB6B).bmp");
     // the characters the server's sanitizeFilenameSegment drops (\ ~ # * { } / : < > ? | "), with its outputs for these
     assert(tz::names::safe("Fire ~ Ice #1 {Remix} by *me*") == "Fire Ice 1 Remix by me");
     assert(tz::names::safe("a\\b/c:d<e>f?g|h\"i") == "abcdefghi");
@@ -135,10 +120,10 @@ int main()
     assert(packFolder("TOTAL CHAOS \u2014 Theme", "prismsteel23092", "193E9") ==
            "TOTAL CHAOS - Theme by prismsteel23092 (Themezer-193E9)");
     assert(packFolder("nu gundam thema", "\uAE40\uC900\uD658", "194D7") == "nu gundam thema by _ (Themezer-194D7)");
-    assert(tz::names::themeFile("reze\uFF08all aapps menu", "Henr11y", 2, "Right Rounded by mike89101", "132CB") ==
-           "reze(all aapps menu by Henr11y (All Apps, Right Rounded by mike89101) (Themezer-132CB).nxtheme");
+    assert(leaf({"reze\uFF08all aapps menu", "Henr11y", 2, "132CB", false}) ==
+           "reze(all aapps menu by Henr11y (All Apps) (Themezer-132CB).nxtheme");
     assert(safe("Black Clover \U0001F340") == "Black Clover _");
-    assert(tz::names::splashFile("\u9ED1\u7816\u4E86", "Soos", "19D09") == "_ by Soos (Themezer-19D09).bmp");
+    assert(leaf({"\u9ED1\u7816\u4E86", "Soos", -1, "19D09", true}) == "_ by Soos (Themezer-19D09).bmp");
     assert(safe("CONFIGURA\u00C7\u00D5ES SPG") == "CONFIGURACOES SPG");
     assert(safe("P\u00C1GINA DE JOGOS") == "PAGINA DE JOGOS");
     assert(safe("Colombina by \u043C\u0430\u0440\u0444\u0430-\u0441\u043C\u0438\u0440\u043D\u043E\u0432\u0430") ==
@@ -175,14 +160,43 @@ int main()
     assert(tz::names::parseFolder(packFolder("nu gundam thema", "\uAE40\uC900\uD658", "194D7"), pack));
     is(pack, "nu gundam thema", "_", -1, "194D7");
     is(file("\u9ED1\u7816\u4E86 by Soos (Themezer-19D09).bmp"), "\u9ED1\u7816\u4E86", "Soos", -1, "19D09");
-    is(file(tz::names::splashFile("\u9ED1\u7816\u4E86", "Soos", "19D09").c_str()), "_", "Soos", -1, "19D09");
+    is(file(leaf({"\u9ED1\u7816\u4E86", "Soos", -1, "19D09", true}).c_str()), "_", "Soos", -1, "19D09");
     is(file("reze\uFF08all aapps menu by Henr11y (All Apps, Right Rounded by mike89101) (Themezer-132CB).nxtheme"),
        "reze\uFF08all aapps menu", "Henr11y", 2, "132CB");
     const std::string reze =
-        tz::names::themeFile("reze\uFF08all aapps menu", "Henr11y", 2, "Right Rounded by mike89101", "132CB");
+        leaf({"reze\uFF08all aapps menu", "Henr11y", 2, "132CB", false});
     is(file(reze.c_str()), "reze(all aapps menu", "Henr11y", 2, "132CB");
     assert(tz::names::idInFileName("Black Clover \U0001F340 by IAmSoGood (Home Menu) (Themezer-1F3A8).nxtheme")->id ==
            "1F3A8");
+
+    // The limit counts the directory, slash, extension and temporary suffix, after ASCII conversion.
+    const std::string folder = "/Themes/ThemezerNX";
+    File big{"X", "Artist", 4, "ABCDEF0123456789", false};
+    const size_t fit = 235 - big.path(folder).size() + 1;
+    for (size_t size : {fit - 1, fit, fit + 1, fit + 500})
+    {
+        big.name.assign(size, 'X');
+        const std::string path = big.path(folder);
+        assert(path.size() + 5 == (size < fit ? 239 : 240));
+        assert(path.ends_with(" by Artist (Player Select) (Themezer-ABCDEF0123456789).nxtheme"));
+        assert(big.path(folder, 99).size() + 5 == 240);
+    }
+    big.name = "My title";
+    big.author.assign(500, 'Z');
+    assert(big.path(folder).starts_with(folder + "/My title by Z"));
+    big.name.assign(500, 'X');
+    assert(big.path(folder).size() == 235 && big.path(folder).contains("X by Z"));
+    assert(big.path(std::string(220, 'd')).empty());
+    assert(big.path("/Themes/\u4E16").empty());
+    big.id = "../foo";
+    assert(big.path(folder).empty());
+
+    using tz::names::packPath;
+    assert(packPath("/Themes/My pack", "New", "Artist", "AF") == "/Themes/My pack");
+    const std::string compact = packPath("", std::string(250, 'p'), "Artist", "AF");
+    assert(compact == folder + "/Pack (Themezer-AF)");
+    assert(packPath("/Themes/" + std::string(210, 'p'), "Short", "Artist", "AF") == compact);
+    assert(tz::names::parseFolder(compact.substr(folder.size() + 1), pack) && pack.id == "AF");
 
     // One provenance reader, independent of case and copy suffixes; the last real tag wins.
     const auto last = tz::names::idInFileName("Old (Themezer-TABC) by me (tHeMeZeR-tDeF) (2).nxtheme");

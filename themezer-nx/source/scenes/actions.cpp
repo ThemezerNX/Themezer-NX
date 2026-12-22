@@ -118,9 +118,7 @@ std::string queuedMessage(size_t count)
                count);
 }
 
-// Where a download is kept: a pack's themes in the pack's folder (the one on the SD card already when its name is
-// ASCII, else one named as Themezer-NX names the pack's zip), splashes in Splashes, the rest in /Themes/ThemezerNX.
-// Main thread.
+// The Library belongs to the main thread. Reuse an existing pack folder when the new files fit.
 std::string folderFor(const Item& item)
 {
     const std::string root = "/Themes/ThemezerNX";
@@ -128,19 +126,8 @@ std::string folderFor(const Item& item)
         return root + "/Splashes";
     if (item.packId.empty())
         return root;
-    // the console can't make a file in a folder with most other characters in its name (names::safe)
     const local::Pack* pack = local::Library::get().findPackById(item.packId);
-    if (pack && names::ascii(pack->dir))
-        return pack->dir;
-    return root + "/" + names::packFolder(item.packName, item.packCreator, item.packId);
-}
-
-// Its name when the download doesn't say, as Themezer would name it.
-std::string fileFor(const Item& item)
-{
-    const std::string id = item.remote ? std::string() : item.id;
-    return item.kind == themezer::Kind::Splashes ? names::splashFile(item.name, item.creator, id)
-                                                 : names::themeFile(item.name, item.creator, item.target, item.layout, id);
+    return names::packPath(pack ? pack->dir : "", item.packName, item.packCreator, item.packId);
 }
 
 // The item's file on the SD card already, wherever it is and whatever it's called (downloaded here, or from the
@@ -192,7 +179,7 @@ void runPackDownloads(const Item& pack, std::vector<int> chosen, bool queue, boo
                 if (path.empty() && save)
                 {
                     auto saved = themezer::downloadInto(theme.downloadUrl, folders[static_cast<size_t>(i)],
-                                                        fileFor(theme), token, &progress.download);
+                                                        theme.fileName(), token, &progress.download);
                     if (saved)
                         path = *saved;
                     else
@@ -263,11 +250,6 @@ struct UpdateResult
     themezer::Error firstError{{}, {}, themezer::ErrorKind::Server};
 };
 
-std::string leafOf(const std::string& path)
-{
-    return path.substr(path.rfind('/') + 1);
-}
-
 // Whether the console has the item installed, not only queued: its file changing leaves that copy as it is. Main
 // thread.
 bool installedCopy(const Item& item)
@@ -315,8 +297,8 @@ void runUpdates(std::vector<itemupdates::Plan> plans, size_t count, bool install
                     progress.download.received = 0;
                     progress.download.total = 0;
                     ++at;
-                    progress.setStatus(trf("{} of {}: {}", std::to_string(at), std::to_string(total), step.name));
-                    auto staged = themezer::downloadInto(step.url, installs::temporaryFolder(), step.fallback, token,
+                    progress.setStatus(trf("{} of {}: {}", std::to_string(at), std::to_string(total), step.file.name));
+                    auto staged = themezer::downloadInto(step.url, installs::temporaryFolder(), step.file, token,
                                                          &progress.download);
                     if (!staged)
                     {
@@ -335,23 +317,15 @@ void runUpdates(std::vector<itemupdates::Plan> plans, size_t count, bool install
                     const std::string folder = step.folder.empty()
                                                    ? others.front().substr(0, others.front().rfind('/'))
                                                    : outdated::rebased(step.folder, result.moves);
-                    mkdir(folder.c_str(), 0777); // a pack's ASCII-named folder, new (itemupdates::plan)
-                    const std::string final = folder + "/" + leafOf(*staged);
                     std::vector<std::string> replaced;
-                    std::optional<themezer::Error> putError;
-                    if (!outdated::replace(*staged, final, others, replaced,
-                                           [&putError](const std::string& from, const std::string& to) {
-                                               auto result = updates::replace(from, to);
-                                               if (!result)
-                                                   putError = result.error();
-                                               return bool(result);
-                                           }))
+                    auto final = themezer::placeUpdate(*staged, folder, step.file, others, replaced);
+                    if (!final)
                     {
-                        fail(putError.value_or(themezer::storageError(final)));
+                        fail(final.error());
                         continue;
                     }
                     for (const std::string& from : replaced)
-                        result.moves.emplace_back(from, final);
+                        result.moves.emplace_back(from, *final);
                     result.keys.push_back(step.key);
                 }
                 if (result.cancelled)
@@ -845,7 +819,7 @@ void install(const Item& item, bool save)
     }
     scenes().push(ui::ProgressOverlay::start<std::expected<std::string, themezer::Error>>(
         {trf("Downloading {}", item.name), true, accentOf(item.kind).solid},
-        [url = item.downloadUrl, folder = folderFor(item), file = fileFor(item)](ui::TaskProgress& progress,
+        [url = item.downloadUrl, folder = folderFor(item), file = item.fileName()](ui::TaskProgress& progress,
                                                                                   const CancelToken& token) {
             return themezer::downloadInto(url, folder, file, token, &progress.download);
         },
@@ -867,7 +841,7 @@ void download(const Item& item)
     }
     scenes().push(ui::ProgressOverlay::start<std::expected<std::string, themezer::Error>>(
         {trf("Downloading {}", item.name), true, accentOf(item.kind).solid},
-        [url = item.downloadUrl, folder = folderFor(item), file = fileFor(item)](ui::TaskProgress& progress,
+        [url = item.downloadUrl, folder = folderFor(item), file = item.fileName()](ui::TaskProgress& progress,
                                                                                   const CancelToken& token) {
             return themezer::downloadInto(url, folder, file, token, &progress.download);
         },

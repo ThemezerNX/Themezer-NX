@@ -62,30 +62,6 @@ std::string lower(std::string_view text)
     return out;
 }
 
-int fromHex(char c)
-{
-    return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
-}
-
-std::string percentDecoded(std::string_view text)
-{
-    std::string out;
-    for (size_t i = 0; i < text.size(); ++i)
-    {
-        if (text[i] == '%' && i + 2 < text.size() && fromHex(text[i + 1]) >= 0 && fromHex(text[i + 2]) >= 0)
-        {
-            out += static_cast<char>(fromHex(text[i + 1]) * 16 + fromHex(text[i + 2]));
-            i += 2;
-        }
-        else
-        {
-            out += text[i];
-        }
-    }
-    return out;
-}
-
-
 // The character starting at text[at], at moved past it; a byte that doesn't start one in UTF-8 is 0xFFFD.
 char32_t nextCharacter(std::string_view text, size_t& at)
 {
@@ -364,53 +340,61 @@ std::string safe(std::string_view name)
     return first == std::string::npos ? std::string() : out.substr(first);
 }
 
-std::string fromDisposition(std::string_view header)
+std::string File::path(const std::string& folder, unsigned copy) const
 {
-    const std::string lowered = lower(header);
-    std::string name;
-    // RFC 5987's filename*=UTF-8''<percent-encoded> first, else filename="<as it is>"
-    if (const size_t star = lowered.find("filename*="); star != std::string::npos)
-    {
-        std::string_view value = header.substr(star + 10);
-        value = value.substr(0, value.find(';'));
-        if (const size_t quotes = value.find("''"); quotes != std::string_view::npos)
-            value = value.substr(quotes + 2);
-        name = percentDecoded(value);
-    }
-    else if (const size_t plain = lowered.find("filename="); plain != std::string::npos)
-    {
-        std::string_view value = header.substr(plain + 9);
-        if (!value.empty() && value.front() == '"')
-        {
-            value.remove_prefix(1);
-            value = value.substr(0, value.find('"'));
-        }
-        else
-        {
-            value = value.substr(0, value.find(';'));
-        }
-        name = value;
-    }
-    return safe(name);
+    if (folder.empty() || !ascii(folder) || (!id.empty() && !hex(id)))
+        return {};
+    std::string suffix;
+    if (!splash && target >= 0 && target < kTargets)
+        suffix = std::string(" (") + kThemezerParts[target] + ")";
+    suffix += id.empty() ? " (Themezer Remote Install)" : " (Themezer-" + id + ")";
+    if (copy > 1)
+        suffix += " (" + std::to_string(copy) + ")";
+    suffix += splash ? ".bmp" : ".nxtheme";
+
+    const size_t fixed = folder.size() + std::string_view("/ by ").size() + suffix.size();
+    if (fixed + 2 > kMaxFinal)
+        return {};
+    std::string title = safe(name), creator = safe(author);
+    if (title.empty())
+        title = "_";
+    if (creator.empty())
+        creator = "_";
+    // Keep a short title or author whole. When both are long they share the remaining space.
+    const size_t room = kMaxFinal - fixed;
+    const size_t titleBytes = std::min(title.size(), room - std::min(creator.size(), room / 2));
+    title.resize(titleBytes);
+    creator.resize(std::min(creator.size(), room - titleBytes));
+    while (title.back() == ' ')
+        title.pop_back();
+    while (creator.back() == ' ')
+        creator.pop_back();
+    return folder + "/" + title + " by " + creator + suffix;
 }
 
-std::string themeFile(std::string_view name, std::string_view author, int target, std::string_view layout,
-                      std::string_view id)
+std::string shortPackFolder(std::string_view id)
 {
-    std::string part;
-    if (target >= 0 && target < kTargets)
-    {
-        const std::string extra = safe(layout);
-        part = std::string(" (") + kThemezerParts[target] + (extra.empty() ? "" : ", " + extra) + ")";
-    }
-    return safe(name) + " by " + safe(author) + part +
-           (id.empty() ? " (Themezer Remote Install)" : " (Themezer-" + std::string(id) + ")") + ".nxtheme";
+    return "Pack (Themezer-" + std::string(id) + ")";
 }
 
-std::string splashFile(std::string_view name, std::string_view author, std::string_view id)
+std::string packPath(const std::string& existing, std::string_view name, std::string_view author, std::string_view id)
 {
-    return safe(name) + " by " + safe(author) +
-           (id.empty() ? " (Themezer Remote Install)" : " (Themezer-" + std::string(id) + ")") + ".bmp";
+    // One folder for all members, even the longest target, with room for an ID and a copy number.
+    constexpr size_t reserve = std::string_view("/_ by _ (Player Select) (Themezer-FFFFFFFFFFFFFFFF) (99).nxtheme").size();
+    constexpr size_t limit = kMaxFinal - reserve;
+    if (!hex(id))
+        return {};
+    if (!existing.empty() && ascii(existing) && existing.size() <= limit)
+        return existing;
+    const std::string root = "/Themes/ThemezerNX/";
+    if (existing.size() <= limit)
+    {
+        const std::string folder = root + packFolder(name, author, id);
+        if (folder.size() <= limit)
+            return folder;
+    }
+    const std::string shortPath = root + shortPackFolder(id);
+    return shortPath.size() <= limit ? shortPath : std::string();
 }
 
 std::string plainId(std::string_view name)

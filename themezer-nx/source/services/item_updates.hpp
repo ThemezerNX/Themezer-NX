@@ -34,11 +34,10 @@ void forget(const std::vector<std::string>& keys);
 // One file to download, and what it replaces.
 struct Step
 {
-    std::string key;      // of the item downloaded
-    std::string name;
+    std::string key; // of the item downloaded
+    names::File file;
     std::string url;
-    std::string folder;   // where it goes, under the name Themezer gives it; empty: beside its newest copy (others' first)
-    std::string fallback; // the name when Themezer gives none
+    std::string folder; // empty: beside its newest copy (others' first)
     std::vector<std::string> others; // every copy of it on the SD card now, which the new file takes the place of
 };
 

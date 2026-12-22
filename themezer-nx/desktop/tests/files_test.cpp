@@ -24,6 +24,7 @@ namespace
 {
 
 const std::string kDir = "/tmp/themezer-files-test";
+std::string disposition;
 std::string failRename; // a rename to this path fails, as a power cut or a full card would make it
 
 } // namespace
@@ -71,14 +72,22 @@ Response get(const std::string&, const CancelToken*, Progress*, long, const char
 {
     return {};
 }
-} // namespace net
-namespace themezer
+Response post(const std::string&, const std::string&, const char*, const CancelToken*, long)
 {
-const char* targetLabel(int)
-{
-    return "";
+    assert(false);
+    return {};
 }
-} // namespace themezer
+bool Response::tls() const { return false; }
+bool Response::cancelled() const { return false; }
+Response download(const std::string&, FILE* file, const CancelToken*, Progress*)
+{
+    Response response;
+    response.status = 200;
+    response.contentDisposition = disposition;
+    assert(std::fputs("theme with layout", file) >= 0);
+    return response;
+}
+} // namespace net
 namespace library
 {
 // the file's contents stand for its fingerprint: empty when it isn't there
@@ -224,6 +233,102 @@ themezer::Item item(const std::string& id, const std::string& name, int target)
     made.creator = "someone";
     made.target = target;
     return made;
+}
+
+void testDownloads()
+{
+    fresh();
+    const std::string root = "/Themes/ThemezerNX";
+    const auto save = [](const themezer::Item& theme, const std::string& folder) {
+        auto result = themezer::downloadInto("fixture", folder, theme.fileName(), CancelToken{}, nullptr);
+        assert(result && result->size() + 5 <= 240);
+        assert(get(*result) == "theme with layout" && !exists(*result + ".part"));
+        return *result;
+    };
+    // Two long Content-Disposition names and the locally generated .part that failed to open.
+    const auto check = [&](size_t bytes, const std::string& pack, const std::string& name, const std::string& author,
+                           const std::string& id, int target, const std::string& part, const std::string& layout) {
+        const std::string folder = root + "/" + pack;
+        const std::string prefix = name + " by " + author + " (" + part;
+        const std::string suffix = ") (Themezer-" + id + ").nxtheme";
+        const std::string old = prefix + ", " + layout + suffix;
+        assert(folder.size() + 1 + old.size() + (bytes == 273 ? 5 : 0) == bytes);
+        auto theme = item(id, name, target);
+        theme.creator = author;
+        theme.layout = bytes == 273 ? layout : "";
+        disposition = bytes == 273 ? "" : "attachment; filename=\"" + old + "\"";
+        assert(save(theme, folder) == folder + "/" + prefix + suffix);
+    };
+    check(262, "(22.5.0) OEM Banned Vertical + No Badges by CarpetBanana (Themezer-196A0)",
+          "(22.5.0) OEM Banned Vertical + No Badges (Home Menu)", "CarpetBanana", "15D30", 0, "Home Menu",
+          "OEM Banned Vertical Home Menu - No Name Badges by CarpetBanana");
+    check(273, "DBZ & NARUTO EDITION V2 by chillvibezlegend-chillvibezlegend (Themezer-269B7)",
+          "News - Tomoyo Kurosawa Stage Play 2022News", "chillvibezlegend-chillvibezlegend", "269BD", 6,
+          "News", "50% Scale Everything to the left and no header by Glowmoss");
+    check(278, "Tears of The Kingdom Animated Landscape Vertical by gmendezm (Themezer-18A96)",
+          "Sehnsucht TOKT Landscape Vertical", "gmendezm", "103A1", 0, "Home Menu",
+          "Sehnsucht TOKT Landscape Vertical by Migush, usiruktv, Healdeal, Kalyvara, M1ke, El Gato Fiestero");
+
+    auto shortTheme = item("BA", "Night by Day (v2, blue)", 1);
+    shortTheme.layout = "Short by Artist";
+    disposition = "attachment; filename*=UTF-8''Wrong%20(Themezer-FF).nxtheme";
+    assert(save(shortTheme, root) == root + "/Night by Day (v2, blue) by someone (Lockscreen) (Themezer-BA).nxtheme");
+    shortTheme.layout.clear();
+    shortTheme.id = "BB";
+    disposition.clear();
+    assert(save(shortTheme, root) == root + "/Night by Day (v2, blue) by someone (Lockscreen) (Themezer-BB).nxtheme");
+
+    // Remote IDs aren't published. Two names folded or shortened to the same spelling keep separate files.
+    auto remote = item("R123", "Café", 0);
+    remote.remote = true;
+    const auto first = save(remote, root);
+    put(first, "mine");
+    remote.name = "Cafe";
+    remote.id = "R456";
+    const auto next = save(remote, root);
+    assert(next.ends_with("(Themezer Remote Install) (2).nxtheme") && get(first) == "mine");
+    names::Parts parsed;
+    assert(names::parseFile(next.substr(root.size() + 1), parsed) && parsed.target == 0 && parsed.id.empty());
+    remote.kind = themezer::Kind::Splashes;
+    remote.name.assign(300, 'x');
+    const auto splash = save(remote, root + "/Splashes");
+    remote.name += "other";
+    const auto second = save(remote, root + "/Splashes");
+    assert(splash.size() == 235 && second.size() == 235 && second.ends_with(" (2).bmp"));
+
+    // An interrupted download and backup are never overwritten.
+    const auto file = shortTheme.fileName();
+    put(file.path(root, 2) + ".part", "part");
+    put(file.path(root, 3) + ".old", "old");
+    assert(save(shortTheme, root) == file.path(root, 4));
+    assert(get(file.path(root, 2) + ".part") == "part" && get(file.path(root, 3) + ".old") == "old");
+
+    // The final pack has much less space than the staging folder. Replace only a known old copy.
+    const std::string pack = names::packPath("", std::string(95, 'p'), "artist", "ABC");
+    assert(mkdir(pack.c_str(), 0755) == 0);
+    auto update = item("1E93D", std::string(250, 'a'), 0);
+    const auto change = update.fileName();
+    const auto legacy = pack + "/Old by me (Home Menu, JAG by Artist) (Themezer-T1E93D).nxtheme";
+    put(legacy, "previous");
+    put(change.path(pack), "unrelated");
+    std::vector<std::string> replaced;
+    auto apply = [&](const std::string& old) {
+        const auto stage = save(update, installs::temporaryFolder());
+        assert(stage.size() == 235);
+        auto placed = themezer::placeUpdate(stage, pack, change, {old}, replaced);
+        assert(!exists(stage));
+        return placed;
+    };
+    failRename = change.path(pack, 2);
+    assert(!apply(legacy) && replaced.empty() && get(legacy) == "previous");
+    failRename.clear();
+    auto placed = apply(legacy);
+    assert(placed && *placed == change.path(pack, 2) && placed->size() == 235);
+    assert(!exists(legacy) && replaced == std::vector<std::string>{legacy});
+    assert(get(change.path(pack)) == "unrelated" && get(*placed) == "theme with layout");
+    put(*placed, "previous");
+    assert(apply(*placed).value() == *placed && get(*placed) == "theme with layout" && !exists(*placed + ".old"));
+    std::puts("downloads: layout-free names, path limits, collisions and staged updates passed");
 }
 
 void testInstaller()
@@ -424,6 +529,7 @@ int main()
     testReplace();
     testWrite();
     testRemoveFolder();
+    testDownloads();
     testInstaller();
     testRecord();
     testConfig();

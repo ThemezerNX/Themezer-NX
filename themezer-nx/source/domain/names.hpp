@@ -49,19 +49,32 @@ bool hex(std::string_view text);
 // The part of the HOME Menu a name says: "Home Menu", "Lockscreen" (Themezer's), "Lock Screen" (Themezer-NX's)…; -1.
 int target(std::string_view label);
 
-// The file name a download's Content-Disposition header gives, made safe for the SD card; empty when it gives none.
-std::string fromDisposition(std::string_view header);
 // What the SD card can't hold in a name left out, its spaces single, no dot first, commas kept. ASCII only: the console
 // can't make or open most names with other characters (2001-0001), so an accent goes ("é" is "e"), dashes, quotes and
 // fullwidth punctuation are their ASCII ones, and a run of characters with no ASCII form (Chinese, Korean, Cyrillic,
 // emoji) is one "_".
 std::string safe(std::string_view name);
 
-// The names Themezer gives, for a download that doesn't say: a theme's (no ID: a remote install), a splash's, and a
-// pack's folder (its zip's, unpacked).
-std::string themeFile(std::string_view name, std::string_view author, int target, std::string_view layout,
-                      std::string_view id);
-std::string splashFile(std::string_view name, std::string_view author, std::string_view id);
+// The Switch rejected a 262-byte SD path. Until the exact limit is known, count the whole
+// absolute path and leave space for the longer of ".part" and ".old".
+constexpr size_t kMaxPath = 240;
+constexpr size_t kMaxFinal = kMaxPath - std::string_view(".part").size();
+
+// The catalogue fields that go on the card. The layout stays in the theme and on its details screen.
+struct File
+{
+    std::string name, author;
+    int target = -1;
+    std::string id; // empty for remote installs
+    bool splash = false;
+
+    // Empty when even the fixed parts and one character each of title and author won't fit.
+    std::string path(const std::string& folder, unsigned copy = 1) const;
+};
+
+// A shared folder for all members. A very deep or long path gets a stable folder by pack ID.
+std::string shortPackFolder(std::string_view id);
+std::string packPath(const std::string& existing, std::string_view name, std::string_view author, std::string_view id);
 std::string packFolder(std::string_view name, std::string_view author, std::string_view id);
 // A file's or folder's name (not a path) with the letter dropped from its Themezer ID: "(Themezer-T1E93D)" is
 // "(Themezer-1E93D)", the rest of the name as it was. A name without one, or with a remote install's "R" code (not an
