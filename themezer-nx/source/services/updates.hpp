@@ -40,6 +40,10 @@ void done(Program program);
 // Puts the new file staged in place of the one at path. The old one stays until the new one's in, and comes back when
 // it can't be. A failure carries the destination path.
 std::expected<void, themezer::Error> replace(const std::string& staged, const std::string& path);
+// Item updates must never claim a pre-existing backup. For long names the
+// rollback file uses .old in place of the extension to stay inside the SD limit.
+std::string itemBackup(const std::string& path);
+std::expected<void, themezer::Error> replaceItem(const std::string& staged, const std::string& path);
 // Puts path's .old back when path is missing: a power cut between replace's renames. Before reading path.
 void recover(const std::string& path);
 

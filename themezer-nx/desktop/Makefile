@@ -130,7 +130,7 @@ build/tests/files_test: tests/files_test.cpp ../source/services/themezer.cpp ../
 	    -include tests/sd.h $^ -o $@ -lz
 
 # Exercise the pack worker and the real SD scan without linking the desktop renderer.
-build/tests/pack_test: tests/pack_test.cpp ../source/services/local.cpp ../source/domain/library.cpp ../source/core/archive.cpp \
+build/tests/pack_test: tests/pack_test.cpp ../source/services/item_updates.cpp ../source/services/local.cpp ../source/domain/library.cpp ../source/core/archive.cpp \
                        ../source/services/themezer.cpp ../source/services/updates.cpp ../source/sys/files.cpp \
                        ../source/domain/installs.cpp ../source/domain/names.cpp ../source/domain/outdated.cpp \
                        ../source/core/version.cpp $(STRINGS)

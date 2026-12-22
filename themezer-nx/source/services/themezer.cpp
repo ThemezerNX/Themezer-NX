@@ -516,26 +516,34 @@ std::string partFor(const std::string& path)
 std::expected<std::string, Error> destination(const std::string& folder, const names::File& file,
                                               const std::vector<std::string>& others, bool fresh = false)
 {
+    const auto known = [&](const std::string& path) {
+        return std::any_of(others.begin(), others.end(), [&](const std::string& other) {
+            return outdated::samePath(path, other);
+        });
+    };
     for (unsigned copy = 1; copy <= 99; ++copy)
     {
-        const std::string path = file.path(folder, copy, fresh);
+        // Keep a known download in place, even if its original .part used the short
+        // form. A new replacement destination still reserves the normal suffix space.
+        std::string path = file.path(folder, copy, true);
+        if (!fresh && !known(path))
+            path = file.path(folder, copy);
         if (path.empty())
             return std::unexpected(storageError(folder, ENAMETOOLONG));
         bool taken = false;
-        for (const std::string& candidate : {path, partFor(path), path + ".old"})
+        const std::string backup = updates::itemBackup(path);
+        for (const std::string& candidate : {path, partFor(path), backup})
         {
-            if (candidate.size() > names::kMaxPath)
-                continue; // only an unused .old on a new download
             if (access(candidate.c_str(), F_OK) != 0)
             {
                 if (errno == ENOENT)
                     continue;
                 return std::unexpected(storageError(candidate));
             }
-            if (candidate == path && std::any_of(others.begin(), others.end(), [&](const std::string& other) {
-                    return outdated::samePath(path, other);
-                }))
+            if (candidate == path && known(path))
                 continue;
+            if (known(path))
+                return std::unexpected(storageError(candidate, EEXIST));
             taken = true;
             break;
         }
@@ -596,7 +604,7 @@ std::expected<std::string, Error> placeUpdate(const std::string& staged, const s
     }
     std::expected<void, Error> put;
     outdated::replace(staged, *path, others, replaced, [&put](const std::string& from, const std::string& to) {
-        put = updates::replace(from, to);
+        put = updates::replaceItem(from, to);
         return bool(put);
     });
     if (!put)

@@ -376,7 +376,9 @@ std::string File::path(const std::string& folder, unsigned copy, bool fresh) con
     suffix += splash ? ".bmp" : ".nxtheme";
 
     const size_t fixed = folder.size() + std::string_view("/ by ").size() + suffix.size();
-    const size_t limit = fresh && !splash && fixed + 2 > kMaxFinal ? kMaxPath : kMaxFinal;
+    // A short staging name replaces the extension with .part. That's three bytes
+    // shorter for a theme and one byte longer for a splash.
+    const size_t limit = fresh ? kMaxPath - (splash ? 1 : 0) : kMaxFinal;
     if (fixed + 2 > limit)
         return {};
     std::string title = safe(name), creator = safe(author);

@@ -1,6 +1,7 @@
 // The ordinary pack save worker with a disposable SD root and a real scan. No network or renderer.
 #include "domain/installs.hpp"
 #include "services/local.hpp"
+#include "services/item_updates.hpp"
 #include "services/updates.hpp"
 #include "sys/log.hpp"
 #include <cassert>
@@ -15,6 +16,7 @@ using themezer::Item;
 using themezer::Kind;
 static std::string root;
 static std::string fail, failRename;
+static std::string newerName = "M";
 static std::vector<std::string> calls, parts;
 
 const char* testSd(const char* path)
@@ -30,6 +32,7 @@ int testRename(const char* from, const char* to)
     parts.emplace_back(from);
     if (failRename == to)
     {
+        failRename.clear(); // fail once so the rollback itself can run
         errno = EIO;
         return -1;
     }
@@ -74,9 +77,20 @@ Response get(const std::string&, const CancelToken*, Progress*, long, const char
 {
     abort();
 }
-Response post(const std::string&, const std::string&, const char*, const CancelToken*, long)
+Response post(const std::string&, const std::string& body, const char*, const CancelToken*, long)
 {
-    abort();
+    // Use the real GraphQL client. The pack comes first and the scan can return its themes in either order.
+    assert(body.contains("CheckUpdates") && body.contains("P2132E") && body.contains("T21330") &&
+           body.contains("T2132F") && body.contains("a2:checkUpdatesById") && !body.contains("a3:checkUpdatesById"));
+    const std::string newer = R"([{"__typename":"SwitchTheme","hexId":"21330","name":")" + newerName +
+                              R"(","creator":{"username":"A"},"target":"Psl","downloadUrl":"updated"}])";
+    const bool first = body.find("T21330") < body.find("T2132F");
+    const std::string json = R"({"data":{"switch":{"a0":[],"a1":)" + (first ? newer : "[]") +
+                             R"(,"a2":)" + (first ? "[]" : newer) + "}}}";
+    Response response;
+    response.status = 200;
+    response.body.assign(json.begin(), json.end());
+    return response;
 }
 bool Response::tls() const
 {
@@ -173,8 +187,164 @@ static void checkPack(const Item& pack, const std::string& dir, size_t count, bo
     assert(readFile(dir + "/notes.txt") == "keep");
 }
 
+static std::expected<std::string, themezer::Error> updateMember()
+{
+    auto& library = local::Library::get();
+    bool checked = false;
+    itemupdates::check([&](const std::expected<size_t, themezer::Error>& count) {
+        assert(count && *count == 1);
+        checked = true;
+    });
+    const auto* newer = itemupdates::find(Kind::Themes, "21330");
+    assert(checked && newer && !itemupdates::find(Kind::Packs, "2132E") && !itemupdates::find(Kind::Themes, "2132F"));
+    const auto plans = itemupdates::plan({*newer});
+    assert(plans.size() == 1 && plans[0].steps.size() == 1);
+    const auto& step = plans[0].steps.front();
+    assert(step.others.size() == 1);
+    const auto stage = themezer::downloadInto(step.url, installs::temporaryFolder(), step.file, CancelToken{}, nullptr);
+    assert(stage && readFile(*stage) == "updated");
+    const auto& old = step.others.front();
+    const auto folder = step.folder.empty() ? old.substr(0, old.rfind('/')) : step.folder;
+    std::vector<std::string> replaced;
+    auto placed = themezer::placeUpdate(*stage, folder, step.file, step.others, replaced);
+    assert(access(stage->c_str(), F_OK) != 0);
+    if (placed)
+        itemupdates::forget({step.key});
+    else
+        assert(replaced.empty());
+    library.rescan();
+    return placed;
+}
+
+static bool individualUpdates()
+{
+    bool ok = true;
+    const auto pack = pairPack();
+    for (size_t size : {184, 187, 188, 189, 190, 191, 192})
+    {
+        const auto dir = fixture(size);
+        const auto& home = pack.themes[0];
+        auto first = themezer::downloadInto(home.downloadUrl, dir, home.fileName(), CancelToken{}, nullptr);
+        assert(first && readFile(*first) == "2132F");
+        const auto saved = save(pack);
+        assert(!saved.failed && saved.done.size() == 2);
+        checkPack(pack, dir, 2, true);
+        const auto& n = saved.done[0].second;
+        const auto& m = saved.done[1].second;
+        const auto backup = m.size() + 4 <= names::kMaxPath ? m + ".old" : m.substr(0, m.rfind('.')) + ".old";
+        if (size == 188 || size == 190 || size == 192)
+        {
+            // Neither an interrupted replacement nor a failed swap should cost us a member.
+            put(backup, "other");
+            const auto collision = updateMember();
+            assert(!collision && collision.error().kind == themezer::ErrorKind::Storage);
+            assert(readFile(backup) == "other" && readFile(n) == "2132F" && readFile(m) == "21330");
+            assert(itemupdates::find(Kind::Themes, "21330"));
+            checkPack(pack, dir, 2, true);
+            assert(unlink(backup.c_str()) == 0);
+
+            failRename = backup;
+            const auto aside = updateMember();
+            assert(!aside && aside.error().kind == themezer::ErrorKind::Storage && failRename.empty());
+            assert(readFile(n) == "2132F" && readFile(m) == "21330" && access(backup.c_str(), F_OK) != 0);
+            checkPack(pack, dir, 2, true);
+
+            failRename = m;
+            const auto failed = updateMember();
+            assert(!failed && failed.error().kind == themezer::ErrorKind::Storage && failRename.empty());
+            assert(readFile(n) == "2132F" && readFile(m) == "21330" && access(backup.c_str(), F_OK) != 0);
+            assert(parts.back() == backup && itemupdates::find(Kind::Themes, "21330"));
+            checkPack(pack, dir, 2, true);
+        }
+        const auto placed = updateMember();
+        assert(access(backup.c_str(), F_OK) != 0 && !itemupdates::find(Kind::Themes, "21330"));
+        const auto& library = local::Library::get();
+        const bool kept = placed && *placed == m && readFile(n) == "2132F" && readFile(m) == "updated";
+        std::printf("individual update: folder %zu, kept both paths %d, packs %zu, complete %d\n",
+                    size, kept, library.packs().size(), library.has(pack));
+        if (!kept || !library.has(pack) || library.packs().size() != 1)
+            ok = false;
+    }
+    return ok;
+}
+
+static void updateTitles()
+{
+    auto pack = pairPack();
+    newerName = "Mario";
+    pack.themes[1].name = newerName;
+    for (size_t size : {187, 188, 189})
+    {
+        const auto dir = fixture(size);
+        const auto& home = pack.themes[0];
+        auto first = themezer::downloadInto(home.downloadUrl, dir, home.fileName(), CancelToken{}, nullptr);
+        assert(first);
+        const auto saved = save(pack);
+        assert(!saved.failed && saved.done.size() == 2);
+        const auto& m = saved.done[1].second;
+        assert(m.starts_with(dir + (size == 189 ? "/Mari by A" : "/Mario by A")));
+        auto placed = updateMember();
+        assert(placed && *placed == m && readFile(m) == "updated" && readFile(*first) == "2132F");
+        checkPack(pack, dir, 2, true);
+    }
+    newerName = "M";
+
+    // A legacy short name can be on the card even when its replacement will never fit.
+    const auto dir = fixture(193);
+    const auto n = dir + "/N (Themezer-2132F).nxtheme";
+    const auto m = dir + "/M (Themezer-21330).nxtheme";
+    put(n, "original N");
+    put(m, "original M");
+    local::Library::get().rescan();
+    checkPack(pack, dir, 2, true);
+    auto result = updateMember();
+    assert(!result && result.error().kind == themezer::ErrorKind::Storage && itemupdates::count() == 1);
+    assert(result.error().detail.contains(std::to_string(ENAMETOOLONG)));
+    assert(readFile(n) == "original N" && readFile(m) == "original M");
+    checkPack(pack, dir, 2, true);
+}
+
+static bool freshTitles()
+{
+    bool ok = true;
+    const auto mario = member("21330", "Mario", 4);
+    for (size_t size : {179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189})
+    {
+        const auto dir = fixture(size);
+        for (int copy : {1, 2})
+        {
+            const auto saved = themezer::downloadInto("fixture", dir, mario.fileName(), CancelToken{}, nullptr);
+            const auto tail = std::string(" by A (Player Select) (Themezer-21330)") +
+                              (copy == 1 ? "" : " (2)") + ".nxtheme";
+            if (size + 2 + tail.size() > 240)
+            {
+                assert(!saved);
+                continue;
+            }
+            const auto expected = dir + "/" + mario.name.substr(0, 240 - size - 1 - tail.size()) + tail;
+            const auto part = expected.size() <= 235 ? expected + ".part" : expected.substr(0, expected.rfind('.')) + ".part";
+            if (!saved || *saved != expected || parts.back() != part || readFile(expected) != "fixture")
+            {
+                std::printf("title mismatch: folder %zu, copy %d, expected %s, got %s\n", size, copy,
+                            expected.c_str() + size, saved ? saved->c_str() + size : "error");
+                ok = false;
+            }
+        }
+    }
+    return ok;
+}
+
 int main()
 {
+    const bool updated = individualUpdates();
+    const bool titles = freshTitles();
+    if (!updated || !titles)
+    {
+        std::filesystem::remove_all(root);
+        return 1;
+    }
+    updateTitles();
+    std::puts("pack: fresh titles, numbered collisions, rollback, retry and oversized replacement passed");
     auto pack = pairPack();
     const auto n = pack.themes[0].fileName(), m = pack.themes[1].fileName();
     for (size_t size : {175, 184, 190, 192})
@@ -208,10 +378,11 @@ int main()
     // A failed final rename cleans up only our short staging path.
     const auto renameDir = fixture(190);
     put(n.path(renameDir), "first");
-    failRename = m.path(renameDir, 1, true);
+    const auto renameTarget = m.path(renameDir, 1, true);
+    failRename = renameTarget;
     const auto blocked = save(pack);
     assert(blocked.failed == 1 && blocked.done.size() == 1 && parts.size() == 1);
-    assert(access(parts.front().c_str(), F_OK) != 0 && access(failRename.c_str(), F_OK) != 0);
+    assert(access(parts.front().c_str(), F_OK) != 0 && access(renameTarget.c_str(), F_OK) != 0);
     assert(readFile(n.path(renameDir)) == "first");
     checkPack(pack, renameDir, 1, false);
 

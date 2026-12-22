@@ -3,6 +3,7 @@
 #include "sys/log.hpp"
 #include "core/version.hpp"
 #include "domain/installs.hpp"
+#include "domain/names.hpp"
 #include "libs/cJSON.h"
 #include "sys/jobs.hpp"
 #include "sys/net.hpp"
@@ -125,15 +126,11 @@ void recover(const std::string& path)
         log::warn("Brought back %s from its .old", path.c_str());
 }
 
-std::expected<void, themezer::Error> replace(const std::string& staged, const std::string& path)
+namespace
 {
-    // the old one aside first, to come back when the new one can't go in: FAT can't rename over a file
-    const std::string old = path + ".old";
-    recover(path); // a power cut between the renames left only the .old
-    const bool hadOld = access(path.c_str(), F_OK) == 0;
-    // with path missing, the .old is the last copy: never unlinked before the new one is in
-    if (hadOld)
-        unlink(old.c_str());
+std::expected<void, themezer::Error> swapIn(const std::string& staged, const std::string& path,
+                                            const std::string& old, bool hadOld)
+{
     unsigned before = themezer::fsResult();
     if (hadOld && rename(path.c_str(), old.c_str()) != 0)
     {
@@ -150,8 +147,52 @@ std::expected<void, themezer::Error> replace(const std::string& staged, const st
         unlink(staged.c_str());
         return std::unexpected(error);
     }
-    unlink(old.c_str());
+    if (hadOld)
+        unlink(old.c_str());
     return {};
+}
+} // namespace
+
+std::expected<void, themezer::Error> replace(const std::string& staged, const std::string& path)
+{
+    // the old one aside first, to come back when the new one can't go in: FAT can't rename over a file
+    const std::string old = path + ".old";
+    recover(path); // a power cut between the renames left only the .old
+    const bool hadOld = access(path.c_str(), F_OK) == 0;
+    // with path missing, the .old is the last copy: never unlinked before the new one is in
+    if (hadOld)
+        unlink(old.c_str());
+    auto result = swapIn(staged, path, old, hadOld);
+    if (result && !hadOld)
+        unlink(old.c_str()); // a private backup that recover couldn't restore
+    return result;
+}
+
+std::string itemBackup(const std::string& path)
+{
+    if (path.size() + 4 <= names::kMaxPath)
+        return path + ".old";
+    return path.substr(0, path.rfind('.')) + ".old";
+}
+
+std::expected<void, themezer::Error> replaceItem(const std::string& staged, const std::string& path)
+{
+    const std::string old = itemBackup(path);
+    const bool occupied = access(old.c_str(), F_OK) == 0;
+    if (occupied || errno != ENOENT)
+    {
+        auto error = themezer::storageError(old, occupied ? EEXIST : errno);
+        unlink(staged.c_str());
+        return std::unexpected(error);
+    }
+    const bool hadOld = access(path.c_str(), F_OK) == 0;
+    if (!hadOld && errno != ENOENT)
+    {
+        auto error = themezer::storageError(path);
+        unlink(staged.c_str());
+        return std::unexpected(error);
+    }
+    return swapIn(staged, path, old, hadOld);
 }
 
 } // namespace tz::updates

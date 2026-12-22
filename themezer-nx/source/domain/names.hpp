@@ -72,8 +72,8 @@ struct File
     bool splash = false;
 
     // Empty when even the fixed parts and one character each of title and author won't fit.
-    // Only a new theme can stage with .part in place of .nxtheme. Replacements need
-    // room for the appended .old as well as .part.
+    // A fresh download can stage with .part in place of the extension. By default
+    // leave room to append the suffixes used for replacements and recovery.
     std::string path(const std::string& folder, unsigned copy = 1, bool fresh = false) const;
 };
 

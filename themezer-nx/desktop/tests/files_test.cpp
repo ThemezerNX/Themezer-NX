@@ -259,8 +259,9 @@ void testDownloads()
     const std::string root = "/Themes/ThemezerNX";
     const auto save = [](const themezer::Item& theme, const std::string& folder) {
         auto result = themezer::downloadInto("fixture", folder, theme.fileName(), CancelToken{}, nullptr);
-        assert(result && result->size() + 5 <= 240);
-        assert(get(*result) == "theme with layout" && !exists(*result + ".part"));
+        assert(result && result->size() <= 240);
+        const auto part = result->size() <= 235 ? *result + ".part" : result->substr(0, result->rfind('.')) + ".part";
+        assert(part.size() <= 240 && get(*result) == "theme with layout" && !exists(part));
         return *result;
     };
     // Two long Content-Disposition names and the locally generated .part that failed to open.
@@ -312,7 +313,7 @@ void testDownloads()
     const auto splash = save(remote, root + "/Splashes");
     remote.name += "other";
     const auto second = save(remote, root + "/Splashes");
-    assert(splash.size() == 235 && second.size() == 235 && second.ends_with(" (2).bmp"));
+    assert(splash.size() == 239 && second.size() == 239 && second.ends_with(" (2).bmp"));
 
     // An interrupted download and backup are never overwritten.
     const auto file = shortTheme.fileName();
@@ -332,7 +333,7 @@ void testDownloads()
     std::vector<std::string> replaced;
     auto apply = [&](const std::string& old) {
         const auto stage = save(update, installs::temporaryFolder());
-        assert(stage.size() == 235);
+        assert(stage.size() == 240);
         auto placed = themezer::placeUpdate(stage, pack, change, {old}, replaced);
         assert(!exists(stage));
         return placed;
