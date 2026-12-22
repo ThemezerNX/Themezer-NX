@@ -13,7 +13,7 @@ OBJECTS := $(patsubst ../source/%,$(BUILD)/%,$(SOURCES:.cpp=.o)) $(patsubst ../s
 
 SDL_CFLAGS := -I/opt/homebrew/include -I/opt/homebrew/include/SDL2
 SDL_LIBS := -L/opt/homebrew/lib -lSDL2 -lSDL2_image -lSDL2_ttf
-APP_VERSION ?= 4.0.2-dev+desktop
+APP_VERSION ?= 4.0.3-dev+desktop
 FLAGS := -g -O1 $(SANITIZE) -MMD -MP -Iinclude -I../source $(SDL_CFLAGS) -DAPP_VERSION=\"$(APP_VERSION)\" -DTZ_DESKTOP -include hooks.h
 
 $(TARGET): $(OBJECTS)
@@ -126,7 +126,7 @@ build/tests/files_test: tests/files_test.cpp ../source/services/themezer.cpp ../
                         ../source/domain/installs.cpp ../source/domain/installed.cpp ../source/domain/names.cpp \
                         ../source/domain/outdated.cpp ../source/core/version.cpp $(STRINGS)
 	@mkdir -p $(dir $@)
-	$(CXX) -std=c++23 -g -O1 $(TEST_SANITIZE) -Iinclude -I../source $(SDL_CFLAGS) -DTZ_DESKTOP -DAPP_VERSION=\"4.0.2-dev+test\" \
+	$(CXX) -std=c++23 -g -O1 $(TEST_SANITIZE) -Iinclude -I../source $(SDL_CFLAGS) -DTZ_DESKTOP -DAPP_VERSION=\"4.0.3-dev+test\" \
 	    -include tests/sd.h $^ -o $@ -lz
 
 # Exercise the pack worker and the real SD scan without linking the desktop renderer.
@@ -135,5 +135,5 @@ build/tests/pack_test: tests/pack_test.cpp ../source/services/item_updates.cpp .
                        ../source/domain/installs.cpp ../source/domain/names.cpp ../source/domain/outdated.cpp \
                        ../source/core/version.cpp $(STRINGS)
 	@mkdir -p $(dir $@)
-	$(CXX) -std=c++23 -g -O1 $(TEST_SANITIZE) -Iinclude -I../source $(SDL_CFLAGS) -DTZ_DESKTOP -DTZ_NO_PREVIEWS -DAPP_VERSION=\"4.0.2-dev+test\" \
+	$(CXX) -std=c++23 -g -O1 $(TEST_SANITIZE) -Iinclude -I../source $(SDL_CFLAGS) -DTZ_DESKTOP -DTZ_NO_PREVIEWS -DAPP_VERSION=\"4.0.3-dev+test\" \
 	    -include tests/sd.h $^ -o $@ -lz
