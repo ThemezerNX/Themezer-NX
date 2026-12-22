@@ -47,7 +47,7 @@ STRINGS := ../source/core/strings.cpp ../source/core/plural.cpp build/tests/cJSO
 test: build/tests/archive_test build/tests/thumbhash_test build/tests/version_test build/tests/names_test \
       build/tests/outdated_test build/tests/report_test build/tests/certificates_test build/tests/session_test \
       build/tests/updates_test build/tests/autopilot_test build/tests/strings_test build/tests/files_test \
-      build/tests/heap_test
+      build/tests/heap_test build/tests/pack_test
 	./build/tests/archive_test
 	./build/tests/thumbhash_test
 	./build/tests/version_test
@@ -61,6 +61,7 @@ test: build/tests/archive_test build/tests/thumbhash_test build/tests/version_te
 	./build/tests/strings_test
 	./build/tests/files_test
 	./build/tests/heap_test
+	./build/tests/pack_test
 	python3 ../../tools/i18n.py check
 
 build/tests/cJSON.o: ../source/libs/cJSON.c
@@ -126,4 +127,13 @@ build/tests/files_test: tests/files_test.cpp ../source/services/themezer.cpp ../
                         ../source/domain/outdated.cpp ../source/core/version.cpp $(STRINGS)
 	@mkdir -p $(dir $@)
 	$(CXX) -std=c++23 -g -O1 $(TEST_SANITIZE) -Iinclude -I../source $(SDL_CFLAGS) -DTZ_DESKTOP -DAPP_VERSION=\"4.0.2-dev+test\" \
+	    -include tests/sd.h $^ -o $@ -lz
+
+# Exercise the pack worker and the real SD scan without linking the desktop renderer.
+build/tests/pack_test: tests/pack_test.cpp ../source/services/local.cpp ../source/domain/library.cpp ../source/core/archive.cpp \
+                       ../source/services/themezer.cpp ../source/services/updates.cpp ../source/sys/files.cpp \
+                       ../source/domain/installs.cpp ../source/domain/names.cpp ../source/domain/outdated.cpp \
+                       ../source/core/version.cpp $(STRINGS)
+	@mkdir -p $(dir $@)
+	$(CXX) -std=c++23 -g -O1 $(TEST_SANITIZE) -Iinclude -I../source $(SDL_CFLAGS) -DTZ_DESKTOP -DTZ_NO_PREVIEWS -DAPP_VERSION=\"4.0.2-dev+test\" \
 	    -include tests/sd.h $^ -o $@ -lz

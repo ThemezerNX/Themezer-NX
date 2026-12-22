@@ -31,6 +31,31 @@ struct Pack
 // Whether a theme is in a pack: in a folder of its own, not loose in /Themes or in Themezer-NX's own folder.
 bool inPack(const library::Entry& entry);
 
+// Snapshot the Library on the main thread. The network worker can then save the
+// chosen themes without reading the Library again until the rescan.
+class PackDownload
+{
+public:
+    struct Result
+    {
+        std::vector<std::pair<int, std::string>> done; // index in themes and path on the card
+        int failed = 0;
+        bool cancelled = false;
+        themezer::Error firstError{{}, {}, themezer::ErrorKind::Server};
+    };
+
+    PackDownload(const themezer::Item& pack, std::vector<int> chosen, bool save);
+    Result run(const CancelToken& token, net::Progress& progress,
+               const std::function<void(int, const std::string&)>& status) const;
+    const std::vector<themezer::Item> themes;
+
+private:
+    std::vector<int> chosen_;
+    bool save_;
+    std::string folder_;
+    std::vector<std::string> there_;
+};
+
 class Library
 {
 public:
@@ -58,12 +83,14 @@ public:
     const Pack* findPack(const std::string& dir) const;
     // A Themezer pack's folder on the SD card, by the pack's ID.
     const Pack* findPackById(const std::string& id) const;
+    // A copy in this particular pack, even if another folder has the same theme.
+    const library::Entry* member(const Pack& pack, const std::string& id) const;
     // The theme that shows for a pack: its Home Menu's, else its first.
     const library::Entry* cover(const Pack& pack) const;
     // Takes a pack's themes off the SD card, and its folder when nothing else is in it. False when one couldn't be.
     std::expected<void, themezer::Error> removePack(std::string dir);
 
-    // Whether a Themezer item is on the SD card: a theme or a splash by its ID, a pack when all its themes are.
+    // Whether a Themezer item is on the SD card: a theme or a splash by its ID, a pack when one folder holds all its themes.
     bool has(const themezer::Item& item) const;
 
 private:

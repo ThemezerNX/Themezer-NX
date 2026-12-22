@@ -161,7 +161,7 @@ Step stepFor(const themezer::Item& item, std::string folder, const std::vector<c
     if (step.folder.empty() && !files.empty())
     {
         const std::string dir = parent(files.front()->path);
-        if (step.file.path(dir, 99).empty())
+        if (step.file.path(dir).empty())
         {
             names::Parts pack;
             if (names::ascii(dir) && item.kind == themezer::Kind::Themes && names::parseFolder(leaf(dir), pack))

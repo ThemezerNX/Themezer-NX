@@ -558,16 +558,23 @@ void unicodeFolders()
     assert(standalone[0].steps[0].folder.empty() && standalone[0].steps[0].others.front() == path);
     assert(together[0].steps[0].folder == existing && together[0].steps[1].folder == existing);
 
-    // The existing member fits, but the new one cannot even fit its fixed fields and a copy suffix.
-    // Download and update must agree on one short folder for the whole pack.
+    // The base name fits even though copy 99 would not. Only an actual overrun
+    // of the replacement budget should redirect the whole update.
     const std::string compact = "/Themes/ThemezerNX/Pack (Themezer-2132E)";
     mixed.themes[1].id = "0123456789ABCDEF";
     assert(mixed.themes[1].fileName().path(existing, 99).empty());
-    assert(mixed.packPath(existing) == compact);
+    assert(mixed.packPath(existing) == existing);
+    assert(itemupdates::plan({mixed})[0].steps[1].folder == existing);
+    const auto longer = parent + std::string(184 - parent.size() - tag.size(), 'p') + tag;
+    sdPacks[0].dir = longer;
+    sdEntries[0].path = member.fileName().path(longer);
+    local::Library::get().rescan();
+    assert(mixed.themes[1].fileName().path(longer).empty());
+    assert(mixed.packPath(longer) == compact);
     const auto moved = itemupdates::plan({mixed});
     assert(moved.size() == 1 && moved[0].steps.size() == 2);
     assert(moved[0].steps[0].folder == compact && moved[0].steps[1].folder == compact);
-    assert(moved[0].steps[0].others == std::vector<std::string>{path} && read(path) == "old");
+    assert(moved[0].steps[0].others == std::vector<std::string>{sdEntries[0].path} && read(path) == "old");
     assert(moved[0].steps[1].others.empty());
     std::puts("pack placement: 175-byte folder kept for fitting members, shared fallback when one cannot fit");
 

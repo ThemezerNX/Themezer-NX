@@ -7,6 +7,10 @@
 #include <unistd.h>
 
 #include <cstdio>
+#ifdef TZ_NO_PREVIEWS
+#include <filesystem>
+#define stat(path, out) stat(testSd(path), out)
+#endif
 
 const char* testSd(const char* path);
 int testRename(const char* from, const char* to);

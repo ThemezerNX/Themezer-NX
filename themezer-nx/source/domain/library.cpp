@@ -6,7 +6,9 @@
 #include "libs/cJSON.h"
 #include "sys/log.hpp"
 
+#ifndef TZ_NO_PREVIEWS
 #include <SDL2/SDL_image.h>
+#endif
 #ifndef TZ_DESKTOP
 #include <turbojpeg.h>
 #endif
@@ -157,6 +159,7 @@ int targetFromInfo(const char* name)
     return -1;
 }
 
+#ifndef TZ_NO_PREVIEWS
 // As big as it may be, its sides halved while that keeps it wider than maxWidth, then scaled the rest of the way:
 // smooth steps, where one big step would leave out most of the pixels.
 SDL_Surface* fit(SDL_Surface* surface, int maxWidth)
@@ -296,6 +299,8 @@ SDL_Surface* turned(SDL_Surface* source)
     return out;
 }
 
+#endif
+
 // Text from a file, as long as a page can show: cut at most bytes, not in the middle of a character.
 std::string cut(const char* text, size_t most)
 {
@@ -395,6 +400,7 @@ std::optional<int64_t> builtAt(const std::string& path)
     return outdated::millisOfId(idText(path));
 }
 
+#ifndef TZ_NO_PREVIEWS
 void reserveDecodePixels()
 {
     decodePixels = std::malloc(kDecodePixels * 4);
@@ -468,6 +474,8 @@ SDL_Surface* readPreview(const Entry& entry, int maxWidth, bool cover, bool* non
     SDL_FreeSurface(surface);
     return converted ? done(fit(converted, maxWidth)) : nullptr;
 }
+
+#endif
 
 std::string fingerprint(const std::string& path)
 {

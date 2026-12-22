@@ -59,7 +59,7 @@ int target(std::string_view label);
 std::string safe(std::string_view name);
 
 // The Switch rejected a 262-byte SD path. Until the exact limit is known, count the whole
-// absolute path and leave space for the longer of ".part" and ".old".
+// absolute path. Normally leave space for the longer of ".part" and ".old".
 constexpr size_t kMaxPath = 240;
 constexpr size_t kMaxFinal = kMaxPath - std::string_view(".part").size();
 
@@ -72,7 +72,9 @@ struct File
     bool splash = false;
 
     // Empty when even the fixed parts and one character each of title and author won't fit.
-    std::string path(const std::string& folder, unsigned copy = 1) const;
+    // Only a new theme can stage with .part in place of .nxtheme. Replacements need
+    // room for the appended .old as well as .part.
+    std::string path(const std::string& folder, unsigned copy = 1, bool fresh = false) const;
 };
 
 // A shared folder for all members. A very deep or long path gets a stable folder by pack ID.

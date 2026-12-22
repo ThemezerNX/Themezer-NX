@@ -363,7 +363,7 @@ std::string safe(std::string_view name)
     return first == std::string::npos ? std::string() : out.substr(first);
 }
 
-std::string File::path(const std::string& folder, unsigned copy) const
+std::string File::path(const std::string& folder, unsigned copy, bool fresh) const
 {
     if (folder.empty() || !ascii(folder) || (!id.empty() && !hex(id)))
         return {};
@@ -376,7 +376,8 @@ std::string File::path(const std::string& folder, unsigned copy) const
     suffix += splash ? ".bmp" : ".nxtheme";
 
     const size_t fixed = folder.size() + std::string_view("/ by ").size() + suffix.size();
-    if (fixed + 2 > kMaxFinal)
+    const size_t limit = fresh && !splash && fixed + 2 > kMaxFinal ? kMaxPath : kMaxFinal;
+    if (fixed + 2 > limit)
         return {};
     std::string title = safe(name), creator = safe(author);
     if (title.empty())
@@ -384,7 +385,7 @@ std::string File::path(const std::string& folder, unsigned copy) const
     if (creator.empty())
         creator = "_";
     // Keep a short title or author whole. When both are long they share the remaining space.
-    const size_t room = kMaxFinal - fixed;
+    const size_t room = limit - fixed;
     const size_t titleBytes = std::min(title.size(), room - std::min(creator.size(), room / 2));
     title.resize(titleBytes);
     creator.resize(std::min(creator.size(), room - titleBytes));
@@ -405,10 +406,10 @@ std::string packPath(const std::string& existing, std::string_view name, std::st
 {
     if (!hex(id) || members.empty())
         return {};
-    // Use the same fit check as a standalone update, including the largest collision suffix.
+    // Numbered copies are considered only when the worker actually encounters a collision.
     const auto fits = [&](const std::string& folder) {
         return std::all_of(members.begin(), members.end(), [&](const File& member) {
-            return !member.path(folder, 99).empty();
+            return !member.path(folder).empty();
         });
     };
     if (fits(existing))

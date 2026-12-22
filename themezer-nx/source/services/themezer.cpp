@@ -504,19 +504,28 @@ std::expected<void, Error> fetchTo(const std::string& url, const std::string& pa
     return {};
 }
 
+// A new download never has to put an existing file aside. When appending .part
+// would exceed the SD budget, replace the extension for staging in the same folder.
+std::string partFor(const std::string& path)
+{
+    return path.size() <= names::kMaxFinal ? path + ".part" : path.substr(0, path.rfind('.')) + ".part";
+}
+
 // A normalized or shortened name can already belong to another file, especially for remote
 // installs without an ID. Leave even interrupted transfers alone. Only ENOENT means free.
 std::expected<std::string, Error> destination(const std::string& folder, const names::File& file,
-                                              const std::vector<std::string>& others)
+                                              const std::vector<std::string>& others, bool fresh = false)
 {
     for (unsigned copy = 1; copy <= 99; ++copy)
     {
-        const std::string path = file.path(folder, copy);
+        const std::string path = file.path(folder, copy, fresh);
         if (path.empty())
             return std::unexpected(storageError(folder, ENAMETOOLONG));
         bool taken = false;
-        for (const std::string& candidate : {path, path + ".part", path + ".old"})
+        for (const std::string& candidate : {path, partFor(path), path + ".old"})
         {
+            if (candidate.size() > names::kMaxPath)
+                continue; // only an unused .old on a new download
             if (access(candidate.c_str(), F_OK) != 0)
             {
                 if (errno == ENOENT)
@@ -551,10 +560,10 @@ std::expected<std::string, Error> downloadInto(const std::string& url, const std
                                                const names::File& file, const CancelToken& token,
                                                net::Progress* progress)
 {
-    auto path = destination(folder, file, {});
+    auto path = destination(folder, file, {}, true);
     if (!path)
         return path;
-    const std::string part = *path + ".part";
+    const std::string part = partFor(*path);
     if (auto fetched = fetchTo(url, part, token, progress, true); !fetched)
         return std::unexpected(fetched.error());
     // A new download never replaces a file. Check again after the network wait.

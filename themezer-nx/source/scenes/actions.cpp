@@ -125,11 +125,10 @@ std::string folderFor(const Item& item)
     const std::string root = "/Themes/ThemezerNX";
     if (item.kind == themezer::Kind::Splashes)
         return root + "/Splashes";
-    const std::string& id = item.kind == themezer::Kind::Packs ? item.id : item.packId;
-    if (id.empty())
+    if (item.packId.empty())
         return root;
-    const local::Pack* pack = local::Library::get().findPackById(id);
-    return item.packPath(pack ? pack->dir : "");
+    const local::Pack* pack = local::Library::get().findPackById(item.packId);
+    return pack && names::ascii(pack->dir) ? pack->dir : item.packPath("");
 }
 
 // The item's file on the SD card already, wherever it is and whatever it's called (downloaded here, or from the
@@ -143,79 +142,28 @@ std::string onSdCard(const Item& item)
     return entry ? entry->path : std::string();
 }
 
-struct PackResult
-{
-    std::vector<std::pair<int, std::string>> done; // the theme's index and where it went
-    int failed = 0;
-    bool cancelled = false;
-    themezer::Error firstError{{}, {}, themezer::ErrorKind::Server};
-};
-
-// Downloads the themes of the pack at these indexes (where they aren't on the SD card yet), one after another.
 void runPackDownloads(const Item& pack, std::vector<int> chosen, bool queue, bool save)
 {
-    auto themes = std::make_shared<std::vector<Item>>(pack.themes);
-    // what's there already, and where the rest go: the Library is the main thread's
-    const std::string folder = folderFor(pack);
-    std::vector<std::string> there;
-    for (int index : chosen)
-    {
-        const Item& theme = (*themes)[static_cast<size_t>(index)];
-        there.push_back(onSdCard(theme));
-    }
-    auto overlay = ui::ProgressOverlay::start<PackResult>(
+    const int total = static_cast<int>(chosen.size());
+    auto download = std::make_shared<local::PackDownload>(pack, std::move(chosen), save);
+    auto overlay = ui::ProgressOverlay::start<local::PackDownload::Result>(
         {queue ? trf("Installing {}", pack.name) : trf("Downloading {}", pack.name), true,
          accentOf(themezer::Kind::Packs).solid},
-        [themes, chosen, save, there, folder](ui::TaskProgress& progress, const CancelToken& token) {
-            PackResult result;
-            const int total = static_cast<int>(chosen.size());
-            for (int i = 0; i < total; ++i)
-            {
-                const Item& theme = (*themes)[static_cast<size_t>(chosen[static_cast<size_t>(i)])];
+        [download, total](ui::TaskProgress& progress, const CancelToken& token) {
+            auto result = download->run(token, progress.download, [&](int i, const std::string& name) {
                 progress.set(i, total);
-                progress.download.received = 0;
-                progress.download.total = 0;
-                progress.setStatus(trf("Theme {} of {}: {}", std::to_string(i + 1), std::to_string(total), theme.name));
-                std::string path = there[static_cast<size_t>(i)];
-                std::expected<void, themezer::Error> done;
-                if (path.empty() && save)
-                {
-                    auto saved = themezer::downloadInto(theme.downloadUrl, folder, theme.fileName(), token,
-                                                        &progress.download);
-                    if (saved)
-                        path = *saved;
-                    else
-                        done = std::unexpected(saved.error());
-                }
-                else if (path.empty())
-                {
-                    path = installs::temporaryPath(theme);
-                    if (!installs::exists(path))
-                        done = themezer::download(theme.downloadUrl, path, token, &progress.download);
-                }
-                if (!done)
-                {
-                    if (done.error().kind == themezer::ErrorKind::Cancelled)
-                    {
-                        result.cancelled = true;
-                        break;
-                    }
-                    if (result.failed++ == 0)
-                        result.firstError = done.error();
-                    continue;
-                }
-                result.done.emplace_back(chosen[static_cast<size_t>(i)], path);
-            }
+                progress.setStatus(trf("Theme {} of {}: {}", std::to_string(i + 1), std::to_string(total), name));
+            });
             progress.set(total, total);
             return result;
         },
-        [themes, queue, total = chosen.size()](PackResult result) {
+        [download, queue, total](local::PackDownload::Result result) {
             local::Library::get().rescan();
             if (queue)
             {
                 for (const auto& [index, path] : result.done)
                 {
-                    const Item& theme = (*themes)[static_cast<size_t>(index)];
+                    const Item& theme = download->themes[static_cast<size_t>(index)];
                     installs::queue(installs::slotOf(theme), path, theme);
                 }
             }

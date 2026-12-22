@@ -1,6 +1,7 @@
 #include "services/local.hpp"
 
 #include "domain/names.hpp"
+#include "domain/installs.hpp"
 #include "sys/files.hpp"
 #include "sys/jobs.hpp"
 
@@ -249,13 +250,94 @@ std::expected<void, themezer::Error> Library::removePack(std::string dir)
     return {};
 }
 
+const library::Entry* Library::member(const Pack& pack, const std::string& id) const
+{
+    for (size_t index : pack.themes)
+    {
+        if (index < entries_.size() && !id.empty() && entries_[index].themezerId == id)
+            return &entries_[index];
+    }
+    return nullptr;
+}
+
 bool Library::has(const themezer::Item& item) const
 {
     if (item.kind == themezer::Kind::Packs)
-        return !item.themes.empty() && std::all_of(item.themes.begin(), item.themes.end(),
-                                                    [&](const themezer::Item& theme) { return has(theme); });
+        return !item.id.empty() && !item.themes.empty() && std::any_of(packs_.begin(), packs_.end(), [&](const Pack& pack) {
+            return pack.themezerId == item.id &&
+                   std::all_of(item.themes.begin(), item.themes.end(),
+                               [&](const themezer::Item& theme) { return member(pack, theme.id) != nullptr; });
+        });
     const auto kind = item.kind == themezer::Kind::Splashes ? library::Kind::Splash : library::Kind::Theme;
     return ids_.count(key(kind, item.id)) > 0;
+}
+
+PackDownload::PackDownload(const themezer::Item& pack, std::vector<int> chosen, bool save)
+    : themes(pack.themes), chosen_(std::move(chosen)), save_(save)
+{
+    const Library& library = Library::get();
+    const Pack* existing = library.findPackById(pack.id);
+    // Keep an existing ASCII pack together. If a member really cannot fit, report
+    // the failure instead of silently starting a second folder with the same ID.
+    if (save)
+    {
+        folder_ = existing && names::ascii(existing->dir) ? existing->dir : pack.packPath("");
+        existing = library.findPack(folder_);
+    }
+    for (int index : chosen_)
+    {
+        const auto& theme = themes[static_cast<size_t>(index)];
+        const library::Entry* entry = nullptr;
+        if (!save)
+            entry = library.findItem(library::Kind::Theme, theme.id);
+        else if (existing)
+            entry = library.member(*existing, theme.id);
+        there_.push_back(entry ? entry->path : "");
+    }
+}
+
+PackDownload::Result PackDownload::run(const CancelToken& token, net::Progress& progress,
+                                       const std::function<void(int, const std::string&)>& status) const
+{
+    Result result;
+    for (size_t i = 0; i < chosen_.size(); ++i)
+    {
+        const auto& theme = themes[static_cast<size_t>(chosen_[i])];
+        progress.received = 0;
+        progress.total = 0;
+        status(static_cast<int>(i), theme.name);
+        std::string path = there_[i];
+        std::expected<void, themezer::Error> done;
+        if (!path.empty() && !installs::exists(path))
+            path.clear();
+        if (path.empty() && save_)
+        {
+            auto saved = themezer::downloadInto(theme.downloadUrl, folder_, theme.fileName(), token, &progress);
+            if (saved)
+                path = *saved;
+            else
+                done = std::unexpected(saved.error());
+        }
+        else if (path.empty())
+        {
+            path = installs::temporaryPath(theme);
+            if (!installs::exists(path))
+                done = themezer::download(theme.downloadUrl, path, token, &progress);
+        }
+        if (!done)
+        {
+            if (done.error().kind == themezer::ErrorKind::Cancelled)
+            {
+                result.cancelled = true;
+                break;
+            }
+            if (result.failed++ == 0)
+                result.firstError = done.error();
+            continue;
+        }
+        result.done.emplace_back(chosen_[i], path);
+    }
+    return result;
 }
 
 } // namespace tz::local
